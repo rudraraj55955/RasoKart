@@ -6,7 +6,7 @@ import { requireAuth, requireAdmin, requireSuperAdmin } from "../middlewares/aut
 const router = Router();
 
 const VALID_TYPES = ["text_banner", "image_banner", "carousel", "announcement_bar", "countdown", "feature_launch", "merchant_offer", "api_promotion", "security_announcement", "referral_campaign", "full_width"];
-const VALID_PLACEMENTS = ["announcement_bar", "hero_bottom", "services_bottom", "features_bottom", "plans_bottom", "settlement_bottom", "api_bottom", "payout_bottom", "trust_bottom", "contact_bottom", "pre_footer"];
+const VALID_PLACEMENTS = ["announcement_bar", "hero_bottom", "plans_bottom", "pre_footer"];
 const VALID_STATUSES = ["draft", "scheduled", "published", "paused", "expired"];
 const VALID_THEMES = ["dark", "light", "gradient", "custom", "cyan", "violet", "emerald", "amber"];
 const VALID_ANIMATIONS = ["fade", "slide", "zoom", "none"];
@@ -67,6 +67,7 @@ router.get("/public/banners", async (req, res) => {
     const base = and(
       eq(promotionalCampaignsTable.status, "published"),
       eq(promotionalCampaignsTable.isSlotEnabled, true),
+      inArray(promotionalCampaignsTable.placement, VALID_PLACEMENTS),
     );
     const placementList = placements
       ? placements
@@ -341,6 +342,19 @@ router.post("/campaigns/:id/status", requireAuth, requireAdmin, requireSuperAdmi
   }
 
   try {
+    if (status === "published") {
+      const [existing] = await db
+        .select({ id: promotionalCampaignsTable.id, placement: promotionalCampaignsTable.placement })
+        .from(promotionalCampaignsTable)
+        .where(eq(promotionalCampaignsTable.id, id));
+      if (!existing) return res.status(404).json({ error: "Campaign not found" });
+      if (!VALID_PLACEMENTS.includes(existing.placement)) {
+        return res.status(400).json({
+          error: `Placement "${existing.placement}" is retired. Update this campaign to an active placement (${VALID_PLACEMENTS.join(", ")}) before publishing.`,
+        });
+      }
+    }
+
     const [row] = await db
       .update(promotionalCampaignsTable)
       .set({ status: status as string, updatedAt: new Date(), updatedBy: (req as any).user?.id ?? null })

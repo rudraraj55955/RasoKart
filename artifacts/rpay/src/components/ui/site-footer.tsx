@@ -1,8 +1,86 @@
+import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { RasoKartLogo } from "@/components/ui/rasokart-logo";
 import { useCompanySettings } from "@/lib/company-settings";
 import { getBuildStampLabel } from "@/lib/build-info";
+import { apiUrl } from "@/lib/api-url";
 import { Phone, Mail, MapPin, ExternalLink } from "lucide-react";
+
+type ReadinessStatus = "checking" | "ok" | "starting" | "degraded";
+
+const HEALTH_CACHE_TTL_MS = 60_000;
+let cachedHealthStatus: { status: Exclude<ReadinessStatus, "checking">; fetchedAt: number } | null = null;
+let inFlightHealthCheck: Promise<Exclude<ReadinessStatus, "checking">> | null = null;
+
+function loadReadinessStatus(): Promise<Exclude<ReadinessStatus, "checking">> {
+  if (cachedHealthStatus && Date.now() - cachedHealthStatus.fetchedAt < HEALTH_CACHE_TTL_MS) {
+    return Promise.resolve(cachedHealthStatus.status);
+  }
+  if (!inFlightHealthCheck) {
+    inFlightHealthCheck = fetch(apiUrl("/api/healthz/deep"))
+      .then(async (r) => {
+        const data = (await r.json().catch(() => null)) as { status?: string } | null;
+        if (r.ok && data?.status === "ok") return "ok" as const;
+        if (data?.status === "starting") return "starting" as const;
+        return "degraded" as const;
+      })
+      .catch(() => "degraded" as const)
+      .then((nextStatus) => {
+        cachedHealthStatus = { status: nextStatus, fetchedAt: Date.now() };
+        return nextStatus;
+      })
+      .finally(() => {
+        inFlightHealthCheck = null;
+      });
+  }
+  return inFlightHealthCheck;
+}
+
+function LiveStatusPill() {
+  const [status, setStatus] = useState<ReadinessStatus>(() =>
+    cachedHealthStatus && Date.now() - cachedHealthStatus.fetchedAt < HEALTH_CACHE_TTL_MS
+      ? cachedHealthStatus.status
+      : "checking",
+  );
+
+  useEffect(() => {
+    let active = true;
+    loadReadinessStatus().then((nextStatus) => {
+      if (active) setStatus(nextStatus);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (status === "checking") return null;
+
+  const isOk = status === "ok";
+  const label =
+    status === "ok"
+      ? "All Systems Operational"
+      : status === "starting"
+        ? "System Initializing"
+        : "System Degraded";
+
+  return (
+    <span
+      data-testid="live-status-pill"
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+        isOk
+          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+          : "border-amber-500/30 bg-amber-500/10 text-amber-400"
+      }`}
+    >
+      <span
+        className={`h-1.5 w-1.5 rounded-full ${
+          isOk ? "bg-emerald-400 animate-pulse" : "bg-amber-400"
+        }`}
+      />
+      {label}
+    </span>
+  );
+}
 
 const companyLinks = [
   { label: "About Us", href: "/about-us" },
@@ -184,10 +262,13 @@ export function SiteFooter() {
 
         {/* Bottom bar */}
         <div className="border-t border-border/40 pt-5 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <p className="text-xs text-muted-foreground/60 text-center sm:text-left">
-            © {new Date().getFullYear()} NICKEY COLLECTION PRIVATE LIMITED. All rights reserved. CIN: U47820RJ2025PTC109583 · GSTIN: 08AALCN0945P1ZT ·{" "}
-            <span className="font-mono text-muted-foreground/80" data-testid="build-version-stamp">{getBuildStampLabel()}</span>
-          </p>
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
+            <p className="text-xs text-muted-foreground/60 text-center sm:text-left">
+              © {new Date().getFullYear()} NICKEY COLLECTION PRIVATE LIMITED. All rights reserved. CIN: U47820RJ2025PTC109583 · GSTIN: 08AALCN0945P1ZT ·{" "}
+              <span className="font-mono text-muted-foreground/80" data-testid="build-version-stamp">{getBuildStampLabel()}</span>
+            </p>
+            <LiveStatusPill />
+          </div>
           <div className="flex items-center gap-4 text-xs text-muted-foreground/60">
             <Link href="/privacy-policy" className="hover:text-muted-foreground transition-colors">
               Privacy
