@@ -6,20 +6,48 @@ import { getBuildStampLabel } from "@/lib/build-info";
 import { apiUrl } from "@/lib/api-url";
 import { Phone, Mail, MapPin, ExternalLink } from "lucide-react";
 
+type ReadinessStatus = "checking" | "ok" | "starting" | "degraded";
+
+const HEALTH_CACHE_TTL_MS = 60_000;
+let cachedHealthStatus: { status: Exclude<ReadinessStatus, "checking">; fetchedAt: number } | null = null;
+let inFlightHealthCheck: Promise<Exclude<ReadinessStatus, "checking">> | null = null;
+
+function loadReadinessStatus(): Promise<Exclude<ReadinessStatus, "checking">> {
+  if (cachedHealthStatus && Date.now() - cachedHealthStatus.fetchedAt < HEALTH_CACHE_TTL_MS) {
+    return Promise.resolve(cachedHealthStatus.status);
+  }
+  if (!inFlightHealthCheck) {
+    inFlightHealthCheck = fetch(apiUrl("/api/healthz/deep"))
+      .then(async (r) => {
+        const data = (await r.json().catch(() => null)) as { status?: string } | null;
+        if (r.ok && data?.status === "ok") return "ok" as const;
+        if (data?.status === "starting") return "starting" as const;
+        return "degraded" as const;
+      })
+      .catch(() => "degraded" as const)
+      .then((nextStatus) => {
+        cachedHealthStatus = { status: nextStatus, fetchedAt: Date.now() };
+        return nextStatus;
+      })
+      .finally(() => {
+        inFlightHealthCheck = null;
+      });
+  }
+  return inFlightHealthCheck;
+}
+
 function LiveStatusPill() {
-  const [status, setStatus] = useState<"checking" | "ok" | "degraded">("checking");
+  const [status, setStatus] = useState<ReadinessStatus>(() =>
+    cachedHealthStatus && Date.now() - cachedHealthStatus.fetchedAt < HEALTH_CACHE_TTL_MS
+      ? cachedHealthStatus.status
+      : "checking",
+  );
 
   useEffect(() => {
     let active = true;
-    fetch(apiUrl("/api/healthz"))
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("non-2xx"))))
-      .then((data: { status?: string }) => {
-        if (!active) return;
-        setStatus(data?.status === "ok" ? "ok" : "degraded");
-      })
-      .catch(() => {
-        if (active) setStatus("degraded");
-      });
+    loadReadinessStatus().then((nextStatus) => {
+      if (active) setStatus(nextStatus);
+    });
     return () => {
       active = false;
     };
@@ -28,6 +56,13 @@ function LiveStatusPill() {
   if (status === "checking") return null;
 
   const isOk = status === "ok";
+  const label =
+    status === "ok"
+      ? "All Systems Operational"
+      : status === "starting"
+        ? "System Initializing"
+        : "System Degraded";
+
   return (
     <span
       data-testid="live-status-pill"
@@ -42,7 +77,7 @@ function LiveStatusPill() {
           isOk ? "bg-emerald-400 animate-pulse" : "bg-amber-400"
         }`}
       />
-      {isOk ? "All Systems Operational" : "Status Check Delayed"}
+      {label}
     </span>
   );
 }

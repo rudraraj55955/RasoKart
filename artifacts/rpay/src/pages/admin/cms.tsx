@@ -24,14 +24,7 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 const PLACEMENTS = [
   { value: "announcement_bar", label: "Announcement Bar (top of page)" },
   { value: "hero_bottom", label: "After Hero Section" },
-  { value: "services_bottom", label: "After Services Section" },
-  { value: "features_bottom", label: "After Merchant Features Section" },
   { value: "plans_bottom", label: "After Plans Section" },
-  { value: "settlement_bottom", label: "After Settlement Section" },
-  { value: "api_bottom", label: "After API Section" },
-  { value: "payout_bottom", label: "After Payout Section" },
-  { value: "trust_bottom", label: "After Trust Strip" },
-  { value: "contact_bottom", label: "After Contact Section" },
   { value: "pre_footer", label: "Before Footer" },
 ];
 
@@ -324,7 +317,12 @@ function CampaignForm({ initial, onSave, onCancel, saving }: {
   onCancel: () => void;
   saving: boolean;
 }) {
-  const [form, setForm] = useState<Record<string, any>>(initial);
+  const [form, setForm] = useState<Record<string, any>>(() => ({
+    ...initial,
+    placement: PLACEMENTS.some((p) => p.value === initial.placement)
+      ? initial.placement
+      : "hero_bottom",
+  }));
   const [tab, setTab] = useState("basic");
 
   const set = (k: string, v: any) => setForm((f) => ({ ...f, [k]: v }));

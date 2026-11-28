@@ -125,6 +125,7 @@ interface PricingTier {
   tagline: string;
   monthlyPrice: string;
   yearlyPrice: string;
+  setupFeeLabel: string;
   popular?: boolean;
   accent: string;
   ctaLabel: string;
@@ -137,6 +138,7 @@ const pricingTiers: PricingTier[] = [
     tagline: "Individuals getting started",
     monthlyPrice: "Free",
     yearlyPrice: "Free",
+    setupFeeLabel: "No setup fee",
     accent: "border-border/40",
     ctaLabel: "Start Free",
     features: [
@@ -152,8 +154,9 @@ const pricingTiers: PricingTier[] = [
     tagline: "Growing teams + API access",
     monthlyPrice: "₹999",
     yearlyPrice: "₹9,990",
+    setupFeeLabel: "No setup fee · excl. GST",
     accent: "border-cyan-500/30",
-    ctaLabel: "Choose Silver",
+    ctaLabel: "Apply as Merchant",
     features: [
       "25 Dynamic QR codes",
       "10 Virtual accounts",
@@ -167,9 +170,10 @@ const pricingTiers: PricingTier[] = [
     tagline: "Established high-volume desks",
     monthlyPrice: "₹2,499",
     yearlyPrice: "₹24,990",
+    setupFeeLabel: "Setup fee: ₹999 · excl. GST",
     popular: true,
     accent: "border-cyan-400/70 ring-1 ring-cyan-400/30",
-    ctaLabel: "Choose Gold",
+    ctaLabel: "Apply as Merchant",
     features: [
       "100 Dynamic QR codes",
       "30 Virtual accounts",
@@ -183,8 +187,9 @@ const pricingTiers: PricingTier[] = [
     tagline: "Priority limits & multi-provider",
     monthlyPrice: "₹4,999",
     yearlyPrice: "₹49,990",
+    setupFeeLabel: "Setup fee: ₹1,999 · excl. GST",
     accent: "border-violet-500/40",
-    ctaLabel: "Choose Platinum",
+    ctaLabel: "Apply as Merchant",
     features: [
       "500 Dynamic QR codes",
       "100 Virtual accounts",
@@ -198,6 +203,7 @@ const pricingTiers: PricingTier[] = [
     tagline: "Dedicated scale & white-label",
     monthlyPrice: "₹9,999",
     yearlyPrice: "₹99,990",
+    setupFeeLabel: "Setup fee: ₹4,999 · excl. GST",
     accent: "border-amber-500/40",
     ctaLabel: "Contact Sales",
     features: [
@@ -212,29 +218,27 @@ const pricingTiers: PricingTier[] = [
 
 type ApiLanguage = "curl" | "node" | "python" | "php";
 
+const SAMPLE_CALLBACK_RESPONSE = `{
+  "success": true,
+  "qrCodeId": 4821,
+  "status": "used",
+  "callbackFired": true
+}`;
+
 const apiSnippets: Record<ApiLanguage, { label: string; filename: string; code: string }> = {
   curl: {
     label: "cURL",
-    filename: "payment-integration-example.sh",
-    code: `curl -X POST https://rasokart.com/api/callbacks \\
-  -H "Content-Type: application/json" \\
-  -H "X-Api-Key: rasokart_test_your_key" \\
-  -H "X-Signature: sha256=abc123..." \\
-  -d '{
-    "amount": 50000,
-    "orderId": "ORD-2026-001",
-    "merchantRef": "INV-101",
-    "description": "Product purchase"
-  }'
+    filename: "payment-callback-example.sh",
+    code: `BODY='{"amount":"500.00","orderId":"ORD-2026-001","merchantReference":"INV-101"}'
+TS=$(date +%s)
+SIG="sha256=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$RASOKART_CALLBACK_SECRET" | awk '{print $2}')"
 
-# Response
-{
-  "status": "success",
-  "transactionId": 4821,
-  "utr": "SBIN0002026112901234",
-  "amount": 50000,
-  "timestamp": "2026-11-29T09:15:00Z"
-}`,
+curl -X POST https://rasokart.com/api/callbacks \\
+  -H "Content-Type: application/json" \\
+  -H "X-Api-Key: $RASOKART_API_KEY" \\
+  -H "X-Timestamp: $TS" \\
+  -H "X-Signature: $SIG" \\
+  -d "$BODY"`,
   },
   node: {
     label: "Node.js",
@@ -242,14 +246,13 @@ const apiSnippets: Record<ApiLanguage, { label: string; filename: string; code: 
     code: `import crypto from "node:crypto";
 
 const payload = JSON.stringify({
-  amount: 50000,
+  amount: "500.00",
   orderId: "ORD-2026-001",
-  merchantRef: "INV-101",
-  description: "Product purchase",
+  merchantReference: "INV-101",
 });
-
+const timestamp = String(Math.floor(Date.now() / 1000));
 const signature = "sha256=" + crypto
-  .createHmac("sha256", process.env.RASOKART_WEBHOOK_SECRET)
+  .createHmac("sha256", process.env.RASOKART_CALLBACK_SECRET)
   .update(payload)
   .digest("hex");
 
@@ -258,6 +261,7 @@ const res = await fetch("https://rasokart.com/api/callbacks", {
   headers: {
     "Content-Type": "application/json",
     "X-Api-Key": process.env.RASOKART_API_KEY,
+    "X-Timestamp": timestamp,
     "X-Signature": signature,
   },
   body: payload,
@@ -267,17 +271,17 @@ console.log(await res.json());`,
   python: {
     label: "Python",
     filename: "callback_client.py",
-    code: `import hashlib, hmac, json, os, requests
+    code: `import hashlib, hmac, json, os, time, requests
 
 body = json.dumps({
-    "amount": 50000,
+    "amount": "500.00",
     "orderId": "ORD-2026-001",
-    "merchantRef": "INV-101",
-    "description": "Product purchase",
+    "merchantReference": "INV-101",
 }, separators=(",", ":")).encode()
 
+timestamp = str(int(time.time()))
 sig = "sha256=" + hmac.new(
-    os.environ["RASOKART_WEBHOOK_SECRET"].encode(),
+    os.environ["RASOKART_CALLBACK_SECRET"].encode(),
     body,
     hashlib.sha256,
 ).hexdigest()
@@ -288,6 +292,7 @@ resp = requests.post(
     headers={
         "Content-Type": "application/json",
         "X-Api-Key": os.environ["RASOKART_API_KEY"],
+        "X-Timestamp": timestamp,
         "X-Signature": sig,
     },
     timeout=10,
@@ -299,12 +304,12 @@ print(resp.json())`,
     filename: "callback_client.php",
     code: `<?php
 $body = json_encode([
-    "amount" => 50000,
+    "amount" => "500.00",
     "orderId" => "ORD-2026-001",
-    "merchantRef" => "INV-101",
-    "description" => "Product purchase",
+    "merchantReference" => "INV-101",
 ]);
-$sig = "sha256=" . hash_hmac("sha256", $body, getenv("RASOKART_WEBHOOK_SECRET"));
+$timestamp = (string) time();
+$sig = "sha256=" . hash_hmac("sha256", $body, getenv("RASOKART_CALLBACK_SECRET"));
 
 $ch = curl_init("https://rasokart.com/api/callbacks");
 curl_setopt_array($ch, [
@@ -314,12 +319,22 @@ curl_setopt_array($ch, [
     CURLOPT_HTTPHEADER => [
         "Content-Type: application/json",
         "X-Api-Key: " . getenv("RASOKART_API_KEY"),
+        "X-Timestamp: " . $timestamp,
         "X-Signature: " . $sig,
     ],
 ]);
 echo curl_exec($ch);`,
   },
 };
+
+function normalizeWhatsAppDigits(raw?: string | null): string {
+  if (!raw) return "";
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.length === 10) return `91${digits}`;
+  if (digits.length === 11 && digits.startsWith("0")) return `91${digits.slice(1)}`;
+  return digits;
+}
 
 const landingFaqs = [
   {
@@ -357,7 +372,7 @@ export default function Landing() {
 
   const contactEmail = supportEmail || SUPPORT_EMAIL;
   const contactAddress = companyAddress || "Jaipur, Rajasthan, India";
-  const whatsappDigits = whatsappPhone ? whatsappPhone.replace(/\D/g, "") : "";
+  const whatsappDigits = normalizeWhatsAppDigits(whatsappPhone);
 
   const handleCopyApiCode = () => {
     const snippet = apiSnippets[apiLang].code;
@@ -687,10 +702,13 @@ export default function Landing() {
                       <span className="text-3xl font-extrabold tracking-tight text-foreground">{displayPrice}</span>
                       {!isFree && (
                         <span className="text-xs text-muted-foreground">
-                          /{billingCycle === "monthly" ? "mo" : "yr"}
+                          /{billingCycle === "monthly" ? "mo" : "yr"} + GST
                         </span>
                       )}
                     </div>
+                    <p className="mt-1.5 text-[11px] text-muted-foreground">
+                      {tier.setupFeeLabel}
+                    </p>
                   </div>
 
                   <ul className="mb-6 flex-1 space-y-2.5">
@@ -730,7 +748,7 @@ export default function Landing() {
           </div>
 
           <p className="mt-6 text-center text-xs text-muted-foreground">
-            Need custom volume pricing or dedicated infrastructure?{" "}
+            All paid subscriptions and one-time setup fees exclude applicable GST. New merchants onboard via Merchant Apply and can activate or upgrade paid tiers inside the Merchant Portal after KYC approval.{" "}
             <Link href="/contact-us" className="text-primary hover:underline">
               Talk to our team
             </Link>{" "}
@@ -901,11 +919,19 @@ export default function Landing() {
               </div>
 
               <div className="mb-3 rounded-md border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-300/80 font-sans">
-                Sandbox integration example — no real money movement. Production payment processing is available only through approved banking/payment-service partners and provider-issued credentials.
+                Production callback endpoint — calling <code className="font-mono text-amber-200">POST /api/callbacks</code> with live credentials and an active <code className="font-mono text-amber-200">orderId</code> or <code className="font-mono text-amber-200">merchantReference</code> marks that QR as used and records a payment event. Test with a non-production merchant account first; fund settlement occurs only through approved banking/payment-service partners.
               </div>
               <pre className="overflow-x-auto leading-relaxed text-zinc-300 text-xs sm:text-sm">
                 {apiSnippets[apiLang].code}
               </pre>
+              <div className="mt-4 border-t border-zinc-800/80 pt-3">
+                <div className="mb-1.5 text-[11px] font-sans font-medium uppercase tracking-wider text-zinc-500">
+                  Sample Response (200 OK)
+                </div>
+                <pre className="overflow-x-auto leading-relaxed text-emerald-300/90 text-xs">
+                  {SAMPLE_CALLBACK_RESPONSE}
+                </pre>
+              </div>
             </div>
 
             {/* Feature list */}
