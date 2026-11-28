@@ -1,8 +1,51 @@
+import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { RasoKartLogo } from "@/components/ui/rasokart-logo";
 import { useCompanySettings } from "@/lib/company-settings";
 import { getBuildStampLabel } from "@/lib/build-info";
+import { apiUrl } from "@/lib/api-url";
 import { Phone, Mail, MapPin, ExternalLink } from "lucide-react";
+
+function LiveStatusPill() {
+  const [status, setStatus] = useState<"checking" | "ok" | "degraded">("checking");
+
+  useEffect(() => {
+    let active = true;
+    fetch(apiUrl("/api/healthz"))
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("non-2xx"))))
+      .then((data: { status?: string }) => {
+        if (!active) return;
+        setStatus(data?.status === "ok" ? "ok" : "degraded");
+      })
+      .catch(() => {
+        if (active) setStatus("degraded");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (status === "checking") return null;
+
+  const isOk = status === "ok";
+  return (
+    <span
+      data-testid="live-status-pill"
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+        isOk
+          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+          : "border-amber-500/30 bg-amber-500/10 text-amber-400"
+      }`}
+    >
+      <span
+        className={`h-1.5 w-1.5 rounded-full ${
+          isOk ? "bg-emerald-400 animate-pulse" : "bg-amber-400"
+        }`}
+      />
+      {isOk ? "All Systems Operational" : "Status Check Delayed"}
+    </span>
+  );
+}
 
 const companyLinks = [
   { label: "About Us", href: "/about-us" },
@@ -184,10 +227,13 @@ export function SiteFooter() {
 
         {/* Bottom bar */}
         <div className="border-t border-border/40 pt-5 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <p className="text-xs text-muted-foreground/60 text-center sm:text-left">
-            © {new Date().getFullYear()} NICKEY COLLECTION PRIVATE LIMITED. All rights reserved. CIN: U47820RJ2025PTC109583 · GSTIN: 08AALCN0945P1ZT ·{" "}
-            <span className="font-mono text-muted-foreground/80" data-testid="build-version-stamp">{getBuildStampLabel()}</span>
-          </p>
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
+            <p className="text-xs text-muted-foreground/60 text-center sm:text-left">
+              © {new Date().getFullYear()} NICKEY COLLECTION PRIVATE LIMITED. All rights reserved. CIN: U47820RJ2025PTC109583 · GSTIN: 08AALCN0945P1ZT ·{" "}
+              <span className="font-mono text-muted-foreground/80" data-testid="build-version-stamp">{getBuildStampLabel()}</span>
+            </p>
+            <LiveStatusPill />
+          </div>
           <div className="flex items-center gap-4 text-xs text-muted-foreground/60">
             <Link href="/privacy-policy" className="hover:text-muted-foreground transition-colors">
               Privacy

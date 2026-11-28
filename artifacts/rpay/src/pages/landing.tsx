@@ -2,11 +2,18 @@ import { useState } from "react";
 import { Link } from "wouter";
 import { RasoKartLogo } from "@/components/ui/rasokart-logo";
 import { PromoBannerSlot } from "@/components/ui/promo-banner";
+import { SiteFooter } from "@/components/ui/site-footer";
 import { useCompanySettings } from "@/lib/company-settings";
-import { getBuildStampLabel } from "@/lib/build-info";
+import { SUPPORT_EMAIL } from "@/lib/support-config";
 import { trackEvent } from "@/lib/analytics";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 import {
   Sheet,
   SheetContent,
@@ -41,7 +48,10 @@ import {
   Smartphone,
   Download,
   Menu,
-  X,
+  Copy,
+  Check,
+  MessageSquare,
+  Sparkles,
   SendHorizonal,
   Banknote,
   Clock,
@@ -110,20 +120,254 @@ const merchantFeatures = [
   { icon: Lock, label: "Role-based access control" },
 ];
 
-const planFeatures = [
-  "Unlimited QR code generation",
-  "Virtual account provisioning",
-  "UPI integration and reconciliation tools",
-  "Real-time webhook delivery",
-  "API integration with sandbox",
-  "Dedicated account manager",
-  "24/7 technical support",
-  "Multi-tier merchant management",
+interface PricingTier {
+  name: string;
+  tagline: string;
+  monthlyPrice: string;
+  yearlyPrice: string;
+  popular?: boolean;
+  accent: string;
+  ctaLabel: string;
+  features: string[];
+}
+
+const pricingTiers: PricingTier[] = [
+  {
+    name: "Starter",
+    tagline: "Individuals getting started",
+    monthlyPrice: "Free",
+    yearlyPrice: "Free",
+    accent: "border-border/40",
+    ctaLabel: "Start Free",
+    features: [
+      "5 Dynamic QR codes",
+      "2 Virtual accounts",
+      "3 Payment links",
+      "Up to 50 tx / day",
+      "Email support",
+    ],
+  },
+  {
+    name: "Silver",
+    tagline: "Growing teams + API access",
+    monthlyPrice: "₹999",
+    yearlyPrice: "₹9,990",
+    accent: "border-cyan-500/30",
+    ctaLabel: "Choose Silver",
+    features: [
+      "25 Dynamic QR codes",
+      "10 Virtual accounts",
+      "15 Payment links",
+      "REST API & Webhooks",
+      "Priority support",
+    ],
+  },
+  {
+    name: "Gold",
+    tagline: "Established high-volume desks",
+    monthlyPrice: "₹2,499",
+    yearlyPrice: "₹24,990",
+    popular: true,
+    accent: "border-cyan-400/70 ring-1 ring-cyan-400/30",
+    ctaLabel: "Choose Gold",
+    features: [
+      "100 Dynamic QR codes",
+      "30 Virtual accounts",
+      "50 Payment links",
+      "REST API & custom webhooks",
+      "Priority settlement & analytics",
+    ],
+  },
+  {
+    name: "Platinum",
+    tagline: "Priority limits & multi-provider",
+    monthlyPrice: "₹4,999",
+    yearlyPrice: "₹49,990",
+    accent: "border-violet-500/40",
+    ctaLabel: "Choose Platinum",
+    features: [
+      "500 Dynamic QR codes",
+      "100 Virtual accounts",
+      "Multi-provider routing",
+      "T+1 partner settlement",
+      "Dedicated account manager",
+    ],
+  },
+  {
+    name: "Enterprise",
+    tagline: "Dedicated scale & white-label",
+    monthlyPrice: "₹9,999",
+    yearlyPrice: "₹99,990",
+    accent: "border-amber-500/40",
+    ctaLabel: "Contact Sales",
+    features: [
+      "Unlimited QR & VA capacity",
+      "Multi-provider failover",
+      "Same-day partner settlement",
+      "White-label option",
+      "24/7 SLA & custom integration",
+    ],
+  },
+];
+
+type ApiLanguage = "curl" | "node" | "python" | "php";
+
+const apiSnippets: Record<ApiLanguage, { label: string; filename: string; code: string }> = {
+  curl: {
+    label: "cURL",
+    filename: "payment-integration-example.sh",
+    code: `curl -X POST https://rasokart.com/api/callbacks \\
+  -H "Content-Type: application/json" \\
+  -H "X-Api-Key: rasokart_test_your_key" \\
+  -H "X-Signature: sha256=abc123..." \\
+  -d '{
+    "amount": 50000,
+    "orderId": "ORD-2026-001",
+    "merchantRef": "INV-101",
+    "description": "Product purchase"
+  }'
+
+# Response
+{
+  "status": "success",
+  "transactionId": 4821,
+  "utr": "SBIN0002026112901234",
+  "amount": 50000,
+  "timestamp": "2026-11-29T09:15:00Z"
+}`,
+  },
+  node: {
+    label: "Node.js",
+    filename: "callback-client.mjs",
+    code: `import crypto from "node:crypto";
+
+const payload = JSON.stringify({
+  amount: 50000,
+  orderId: "ORD-2026-001",
+  merchantRef: "INV-101",
+  description: "Product purchase",
+});
+
+const signature = "sha256=" + crypto
+  .createHmac("sha256", process.env.RASOKART_WEBHOOK_SECRET)
+  .update(payload)
+  .digest("hex");
+
+const res = await fetch("https://rasokart.com/api/callbacks", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    "X-Api-Key": process.env.RASOKART_API_KEY,
+    "X-Signature": signature,
+  },
+  body: payload,
+});
+console.log(await res.json());`,
+  },
+  python: {
+    label: "Python",
+    filename: "callback_client.py",
+    code: `import hashlib, hmac, json, os, requests
+
+body = json.dumps({
+    "amount": 50000,
+    "orderId": "ORD-2026-001",
+    "merchantRef": "INV-101",
+    "description": "Product purchase",
+}, separators=(",", ":")).encode()
+
+sig = "sha256=" + hmac.new(
+    os.environ["RASOKART_WEBHOOK_SECRET"].encode(),
+    body,
+    hashlib.sha256,
+).hexdigest()
+
+resp = requests.post(
+    "https://rasokart.com/api/callbacks",
+    data=body,
+    headers={
+        "Content-Type": "application/json",
+        "X-Api-Key": os.environ["RASOKART_API_KEY"],
+        "X-Signature": sig,
+    },
+    timeout=10,
+)
+print(resp.json())`,
+  },
+  php: {
+    label: "PHP",
+    filename: "callback_client.php",
+    code: `<?php
+$body = json_encode([
+    "amount" => 50000,
+    "orderId" => "ORD-2026-001",
+    "merchantRef" => "INV-101",
+    "description" => "Product purchase",
+]);
+$sig = "sha256=" . hash_hmac("sha256", $body, getenv("RASOKART_WEBHOOK_SECRET"));
+
+$ch = curl_init("https://rasokart.com/api/callbacks");
+curl_setopt_array($ch, [
+    CURLOPT_POST => true,
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_POSTFIELDS => $body,
+    CURLOPT_HTTPHEADER => [
+        "Content-Type: application/json",
+        "X-Api-Key: " . getenv("RASOKART_API_KEY"),
+        "X-Signature: " . $sig,
+    ],
+]);
+echo curl_exec($ch);`,
+  },
+};
+
+const landingFaqs = [
+  {
+    q: "How long does merchant onboarding and KYC approval take?",
+    a: "You can submit your application in minutes from the Merchant Apply portal. Verification and activation timelines depend on KYC document completeness and approved banking/payment-service partner review.",
+  },
+  {
+    q: "Which plans include REST API keys and real-time webhooks?",
+    a: "The Starter (Free) plan is built for dashboard-based QR, virtual account, and payment link workflows. REST API keys and HMAC-SHA256 webhooks unlock starting on Silver (₹999/mo), while multi-provider routing is available on Platinum and Enterprise.",
+  },
+  {
+    q: "Can we test integrations before going live?",
+    a: "Yes. Every API-enabled merchant gets access to sandbox testing tools, OpenAPI documentation, and webhook signature verification examples so you can validate end-to-end callbacks without moving real money.",
+  },
+  {
+    q: "How do settlements and payouts work?",
+    a: "RasoKart provides the merchant tracking, reconciliation, and payout instruction software. Actual fund collection and settlement are executed by approved banking and payment-service partners per your approved plan and partner terms.",
+  },
+  {
+    q: "Is RasoKart available on mobile devices?",
+    a: "Yes — RasoKart is fully responsive across desktop, tablet, foldable screens, and mobile, and can be installed directly as a PWA or Android APK.",
+  },
+  {
+    q: "How can merchants reach support or escalate an issue?",
+    a: "Merchants can use the floating Support button, visit the Support Center, or email/call our team directly. Formal escalation paths and grievance officer details are published in the Support links in the footer.",
+  },
 ];
 
 export default function Landing() {
-  const { companyName, supportPhone, footerText } = useCompanySettings();
+  const { supportPhone, supportEmail, whatsappPhone, companyAddress } = useCompanySettings();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
+  const [apiLang, setApiLang] = useState<ApiLanguage>("curl");
+  const [copiedCode, setCopiedCode] = useState(false);
+
+  const contactEmail = supportEmail || SUPPORT_EMAIL;
+  const contactAddress = companyAddress || "Jaipur, Rajasthan, India";
+  const whatsappDigits = whatsappPhone ? whatsappPhone.replace(/\D/g, "") : "";
+
+  const handleCopyApiCode = () => {
+    const snippet = apiSnippets[apiLang].code;
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(snippet).then(() => {
+        setCopiedCode(true);
+        setTimeout(() => setCopiedCode(false), 1800);
+      }).catch(() => {});
+    }
+  };
   return (
     <div className="min-h-screen overflow-x-clip bg-background text-foreground antialiased">
       {/* STICKY TOP STACK: Announcement Bar + NAV */}
@@ -145,6 +389,7 @@ export default function Landing() {
             <Link href="/merchant/api-docs" className="transition-colors hover:text-foreground">API Docs</Link>
             <a href="#plans" className="transition-colors hover:text-foreground">Plans</a>
             <a href="#payout-portal" className="transition-colors hover:text-foreground">Payout Portal</a>
+            <a href="#faq" className="transition-colors hover:text-foreground">FAQ</a>
             <a href="#contact" className="transition-colors hover:text-foreground">Contact</a>
           </nav>
 
@@ -195,6 +440,7 @@ export default function Landing() {
               { label: "API Docs", href: "/merchant/api-docs" },
               { label: "Plans", href: "#plans" },
               { label: "Payout Portal", href: "#payout-portal" },
+              { label: "FAQ", href: "#faq" },
               { label: "Contact", href: "#contact" },
             ].map((link) => (
               <a
@@ -284,9 +530,9 @@ export default function Landing() {
       <PromoBannerSlot placement="hero_bottom" />
 
       {/* SERVICES */}
-      <section id="services" className="relative py-24">
+      <section id="services" className="relative py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="mb-16 text-center">
+          <div className="mb-12 text-center">
             <Badge className="mb-4 border-violet-400/30 bg-violet-400/10 text-violet-400" variant="outline">
               Payment Services
             </Badge>
@@ -319,10 +565,8 @@ export default function Landing() {
         </div>
       </section>
 
-      <PromoBannerSlot placement="services_bottom" />
-
       {/* MERCHANT FEATURES */}
-      <section id="features" className="relative py-24">
+      <section id="features" className="relative py-16 sm:py-20">
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <div className="absolute left-0 top-1/2 h-[400px] w-[400px] -translate-y-1/2 rounded-full bg-emerald-500/8 blur-3xl" />
         </div>
@@ -368,18 +612,16 @@ export default function Landing() {
         </div>
       </section>
 
-      <PromoBannerSlot placement="features_bottom" />
-
       {/* PLANS / WHY RASOKART */}
-      <section id="plans" className="relative py-24">
+      <section id="plans" className="relative py-16 sm:py-20">
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <div className="absolute right-0 top-1/2 h-[400px] w-[400px] -translate-y-1/2 rounded-full bg-amber-500/8 blur-3xl" />
         </div>
 
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="mb-16 text-center">
+          <div className="mb-10 text-center">
             <Badge className="mb-4 border-amber-400/30 bg-amber-400/10 text-amber-400" variant="outline">
-              Why RasoKart
+              Transparent Plans
             </Badge>
             <h2 className="text-4xl font-bold tracking-tight sm:text-5xl">
               Enterprise Infrastructure,{" "}
@@ -388,42 +630,122 @@ export default function Landing() {
               </span>
             </h2>
             <p className="mx-auto mt-4 max-w-2xl text-muted-foreground">
-              Plans starting free — scale as you grow with Silver, Gold, Platinum, and custom
-              enterprise tiers. Every plan includes core software and integration features.
+              Start free and upgrade seamlessly as your transaction volume grows across QR, Virtual Accounts, APIs, and Payouts.
             </p>
+
+            {/* Billing cycle toggle */}
+            <div className="mt-6 inline-flex items-center rounded-full border border-border/50 bg-card/60 p-1">
+              <button
+                type="button"
+                onClick={() => setBillingCycle("monthly")}
+                className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
+                  billingCycle === "monthly"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Monthly
+              </button>
+              <button
+                type="button"
+                onClick={() => setBillingCycle("yearly")}
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
+                  billingCycle === "yearly"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Yearly
+                <span className="rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                  Save ~17%
+                </span>
+              </button>
+            </div>
           </div>
 
-          <div className="mx-auto max-w-3xl rounded-2xl border border-border/40 bg-card/40 p-8 backdrop-blur-sm">
-            <div className="grid gap-3 sm:grid-cols-2">
-              {planFeatures.map((f) => (
-                <div key={f} className="flex items-center gap-3 text-sm">
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-                  <span className="text-foreground/80">{f}</span>
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            {pricingTiers.map((tier) => {
+              const displayPrice = billingCycle === "monthly" ? tier.monthlyPrice : tier.yearlyPrice;
+              const isFree = displayPrice === "Free";
+              const ctaHref = tier.name === "Enterprise" ? "/contact-us" : "/merchant/apply";
+              return (
+                <div
+                  key={tier.name}
+                  className={`relative flex flex-col rounded-2xl border bg-card/50 p-5 backdrop-blur-sm transition-all hover:bg-card/80 ${tier.accent}`}
+                >
+                  {tier.popular && (
+                    <span className="mb-3 inline-flex w-fit items-center gap-1 rounded-full border border-cyan-400/40 bg-cyan-400/15 px-2.5 py-0.5 text-[11px] font-semibold text-cyan-300">
+                      <Sparkles className="h-3 w-3" />
+                      Most Popular
+                    </span>
+                  )}
+                  <h3 className="text-lg font-bold text-foreground">{tier.name}</h3>
+                  <p className="mt-1 text-xs text-muted-foreground">{tier.tagline}</p>
+
+                  <div className="my-5 border-y border-border/30 py-4">
+                    <div className="flex items-baseline gap-1">
+                      <span className="text-3xl font-extrabold tracking-tight text-foreground">{displayPrice}</span>
+                      {!isFree && (
+                        <span className="text-xs text-muted-foreground">
+                          /{billingCycle === "monthly" ? "mo" : "yr"}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <ul className="mb-6 flex-1 space-y-2.5">
+                    {tier.features.map((feat) => (
+                      <li key={feat} className="flex items-start gap-2 text-xs text-foreground/85">
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                        <span>{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <Link
+                    href={ctaHref}
+                    onClick={() =>
+                      trackEvent("plan_cta_clicked", {
+                        plan: tier.name.toLowerCase(),
+                        billing: billingCycle,
+                      })
+                    }
+                  >
+                    <Button
+                      size="sm"
+                      variant={tier.popular ? "default" : "outline"}
+                      className={`w-full gap-1.5 ${
+                        tier.popular
+                          ? "bg-gradient-to-r from-cyan-500 to-violet-500 text-white hover:opacity-90 border-0"
+                          : "border-border/60"
+                      }`}
+                    >
+                      {tier.ctaLabel}
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Button>
+                  </Link>
                 </div>
-              ))}
-            </div>
-            <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-border/40 pt-6">
-              <div>
-                <div className="text-sm text-muted-foreground">Plans starting at</div>
-                <div className="text-3xl font-bold">
-                  Free <span className="text-lg font-normal text-muted-foreground">— Starter plan</span>
-                </div>
-              </div>
-              <Link href="/merchant/apply">
-                <Button className="gap-2 bg-gradient-to-r from-amber-500 to-rose-500 text-white hover:opacity-90">
-                  Apply Now
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              </Link>
-            </div>
+              );
+            })}
           </div>
+
+          <p className="mt-6 text-center text-xs text-muted-foreground">
+            Need custom volume pricing or dedicated infrastructure?{" "}
+            <Link href="/contact-us" className="text-primary hover:underline">
+              Talk to our team
+            </Link>{" "}
+            or review{" "}
+            <Link href="/pricing-fees-settlement-policy" className="text-primary hover:underline">
+              Pricing &amp; Settlement Policy
+            </Link>.
+          </p>
         </div>
       </section>
 
       <PromoBannerSlot placement="plans_bottom" />
 
       {/* SETTLEMENT DASHBOARD */}
-      <section id="settlement" className="relative py-24">
+      <section id="settlement" className="relative py-16 sm:py-20">
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <div className="absolute right-0 top-0 h-[400px] w-[400px] rounded-full bg-violet-500/8 blur-3xl" />
         </div>
@@ -503,16 +825,14 @@ export default function Landing() {
         </div>
       </section>
 
-      <PromoBannerSlot placement="settlement_bottom" />
-
       {/* API DOCUMENTATION */}
-      <section id="api-docs" className="relative py-24">
+      <section id="api-docs" className="relative py-16 sm:py-20">
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <div className="absolute left-0 top-1/2 h-[400px] w-[400px] -translate-y-1/2 rounded-full bg-cyan-500/8 blur-3xl" />
         </div>
 
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="mb-16 text-center">
+          <div className="mb-12 text-center">
             <Badge className="mb-4 border-cyan-400/30 bg-cyan-400/10 text-cyan-400" variant="outline">
               API Documentation
             </Badge>
@@ -529,37 +849,62 @@ export default function Landing() {
           </div>
 
           <div className="grid gap-8 lg:grid-cols-2">
-            {/* Code block */}
-            <div className="rounded-2xl border border-border/40 bg-zinc-950 p-6 font-mono text-sm">
-              <div className="mb-3 flex items-center gap-2">
-                <div className="h-3 w-3 rounded-full bg-rose-500" />
-                <div className="h-3 w-3 rounded-full bg-amber-500" />
-                <div className="h-3 w-3 rounded-full bg-emerald-500" />
-                <span className="ml-2 text-xs text-zinc-500">payment-integration-example.sh</span>
+            {/* Interactive multi-language code block */}
+            <div className="rounded-2xl border border-border/40 bg-zinc-950 p-5 sm:p-6 font-mono text-sm flex flex-col">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 pb-3">
+                <div className="flex items-center gap-2">
+                  <div className="h-3 w-3 rounded-full bg-rose-500" />
+                  <div className="h-3 w-3 rounded-full bg-amber-500" />
+                  <div className="h-3 w-3 rounded-full bg-emerald-500" />
+                  <span className="ml-1 text-xs text-zinc-500">{apiSnippets[apiLang].filename}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyApiCode}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:border-zinc-700 hover:text-white transition-colors"
+                  aria-label="Copy API example code"
+                >
+                  {copiedCode ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-400" />
+                      <span className="text-emerald-400">Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
               </div>
-              <div className="mb-3 rounded-md border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-300/80">
+
+              <div className="mb-3 flex flex-wrap gap-1.5" role="tablist" aria-label="API code language">
+                {(Object.keys(apiSnippets) as ApiLanguage[]).map((lang) => (
+                  <button
+                    key={lang}
+                    type="button"
+                    role="tab"
+                    aria-selected={apiLang === lang}
+                    onClick={() => {
+                      setApiLang(lang);
+                      setCopiedCode(false);
+                    }}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                      apiLang === lang
+                        ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40"
+                        : "bg-zinc-900/80 text-zinc-400 border border-zinc-800 hover:text-zinc-200"
+                    }`}
+                  >
+                    {apiSnippets[lang].label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="mb-3 rounded-md border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-300/80 font-sans">
                 Sandbox integration example — no real money movement. Production payment processing is available only through approved banking/payment-service partners and provider-issued credentials.
               </div>
-              <pre className="overflow-x-auto leading-relaxed text-zinc-300">
-{`curl -X POST https://rasokart.com/api/callbacks \\
-  -H "Content-Type: application/json" \\
-  -H "X-Api-Key: rasokart_test_your_key" \\
-  -H "X-Signature: sha256=abc123..." \\
-  -d '{
-    "amount": 50000,
-    "orderId": "ORD-2026-001",
-    "merchantRef": "INV-101",
-    "description": "Product purchase"
-  }'
-
-# Response
-{
-  "status": "success",
-  "transactionId": 4821,
-  "utr": "SBIN0002026061001234",
-  "amount": 50000,
-  "timestamp": "2026-06-10T12:34:56Z"
-}`}
+              <pre className="overflow-x-auto leading-relaxed text-zinc-300 text-xs sm:text-sm">
+                {apiSnippets[apiLang].code}
               </pre>
             </div>
 
@@ -625,10 +970,8 @@ export default function Landing() {
         </div>
       </section>
 
-      <PromoBannerSlot placement="api_bottom" />
-
       {/* PAYOUT PORTAL — dedicated payout merchant section */}
-      <section id="payout-portal" className="relative py-24 bg-gradient-to-b from-card/10 to-background">
+      <section id="payout-portal" className="relative py-16 sm:py-20 bg-gradient-to-b from-card/10 to-background">
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <div className="absolute left-0 top-1/3 h-[400px] w-[400px] rounded-full bg-amber-500/8 blur-3xl" />
           <div className="absolute right-0 bottom-1/3 h-[300px] w-[300px] rounded-full bg-orange-500/6 blur-3xl" />
@@ -714,12 +1057,10 @@ export default function Landing() {
         </div>
       </section>
 
-      <PromoBannerSlot placement="payout_bottom" />
-
       {/* SECURITY TRUST STRIP */}
-      <section className="border-y border-border/40 bg-card/20 py-12">
+      <section className="border-y border-border/40 bg-card/20 py-10">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="flex flex-wrap items-center justify-center gap-10 text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-center gap-8 sm:gap-10 text-muted-foreground">
             {[
               { icon: Shield, label: "Secure integration practices" },
               { icon: Lock, label: "Encrypted data transmission" },
@@ -735,10 +1076,40 @@ export default function Landing() {
         </div>
       </section>
 
-      <PromoBannerSlot placement="trust_bottom" />
+      {/* FAQ */}
+      <section id="faq" className="relative py-16 sm:py-20">
+        <div className="mx-auto max-w-4xl px-4 sm:px-6">
+          <div className="mb-10 text-center">
+            <Badge className="mb-4 border-cyan-400/30 bg-cyan-400/10 text-cyan-400" variant="outline">
+              Frequently Asked Questions
+            </Badge>
+            <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
+              Quick Answers for{" "}
+              <span className="bg-gradient-to-r from-cyan-400 to-violet-400 bg-clip-text text-transparent">
+                Merchants &amp; Developers
+              </span>
+            </h2>
+          </div>
+
+          <div className="rounded-2xl border border-border/40 bg-card/40 px-5 sm:px-7 py-2 backdrop-blur-sm">
+            <Accordion type="single" collapsible className="w-full">
+              {landingFaqs.map((item, idx) => (
+                <AccordionItem key={item.q} value={`faq-${idx}`} className="border-border/30 last:border-b-0">
+                  <AccordionTrigger className="text-left text-sm sm:text-base font-medium text-foreground hover:no-underline hover:text-cyan-300">
+                    {item.q}
+                  </AccordionTrigger>
+                  <AccordionContent className="text-sm leading-relaxed text-muted-foreground">
+                    {item.a}
+                  </AccordionContent>
+                </AccordionItem>
+              ))}
+            </Accordion>
+          </div>
+        </div>
+      </section>
 
       {/* CONTACT / APPLY CTA */}
-      <section id="contact" className="relative py-24">
+      <section id="contact" className="relative py-16 sm:py-20">
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <div className="absolute left-1/2 top-1/2 h-[500px] w-[500px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/8 blur-3xl" />
         </div>
@@ -771,22 +1142,49 @@ export default function Landing() {
               </div>
             </div>
 
-            {/* Contact info */}
+            {/* Dynamic clickable contact info */}
             <div className="flex flex-col justify-center gap-6">
               <div className="rounded-2xl border border-border/40 bg-card/40 p-6 backdrop-blur-sm">
                 <h3 className="mb-4 font-semibold">Get in Touch</h3>
-                <div className="space-y-4 text-sm text-muted-foreground">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
+                <div className="space-y-3.5 text-sm text-muted-foreground">
+                  <a
+                    href={`mailto:${contactEmail}`}
+                    className="flex items-center gap-3 hover:text-foreground transition-colors"
+                  >
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10">
                       <Mail className="h-4 w-4 text-primary" />
                     </div>
-                    <span>support@rasokart.com</span>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
+                    <span className="break-all">{contactEmail}</span>
+                  </a>
+                  {supportPhone && (
+                    <a
+                      href={`tel:${supportPhone}`}
+                      className="flex items-center gap-3 hover:text-foreground transition-colors"
+                    >
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10">
+                        <Phone className="h-4 w-4 text-emerald-400" />
+                      </div>
+                      <span>{supportPhone}</span>
+                    </a>
+                  )}
+                  {whatsappDigits && (
+                    <a
+                      href={`https://wa.me/${whatsappDigits}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-3 hover:text-foreground transition-colors"
+                    >
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-cyan-500/10">
+                        <MessageSquare className="h-4 w-4 text-cyan-400" />
+                      </div>
+                      <span>WhatsApp Support ({whatsappPhone})</span>
+                    </a>
+                  )}
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10">
                       <MapPin className="h-4 w-4 text-primary" />
                     </div>
-                    <span>Jaipur, Rajasthan, India</span>
+                    <span className="leading-snug">{contactAddress}</span>
                   </div>
                 </div>
               </div>
@@ -811,8 +1209,6 @@ export default function Landing() {
           </div>
         </div>
       </section>
-
-      <PromoBannerSlot placement="contact_bottom" />
 
       {/* GET THE APP */}
       <section className="py-16 bg-gradient-to-b from-background to-card/30">
@@ -854,84 +1250,8 @@ export default function Landing() {
 
       <PromoBannerSlot placement="pre_footer" />
 
-      {/* REGULATORY DISCLOSURE */}
-      <div className="border-t border-border/30 bg-card/10">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 py-5">
-          <p className="text-xs text-muted-foreground/70 leading-relaxed text-center sm:text-left">
-            <span className="font-medium text-muted-foreground/90">Regulatory Disclosure:</span>{" "}
-            RasoKart is a software and technology platform operated by Nickey Collection Private Limited. RasoKart is not represented as an RBI-authorised Payment Aggregator and does not independently pool or settle customer or merchant funds. Regulated payment processing and settlement services are provided through approved banks and payment-service providers, subject to onboarding, KYC, risk approval and applicable terms.{" "}
-            <Link href="/payment-partner-disclosure" className="text-primary/80 hover:text-primary underline underline-offset-2 transition-colors">
-              Learn more
-            </Link>
-          </p>
-        </div>
-      </div>
-
-      {/* FOOTER */}
-      <footer className="border-t border-border/40 bg-card/20 py-12">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-5">
-            <div className="lg:col-span-2">
-              <div className="mb-4 flex items-center gap-3">
-                <RasoKartLogo size={32} />
-                <span className="text-lg font-bold">RasoKart</span>
-              </div>
-              <p className="max-w-xs text-sm text-muted-foreground">
-                Merchant payment technology platform for onboarding, reconciliation and payment integration. Payment processing and settlement are provided through authorised banking and payment partners.
-              </p>
-            </div>
-
-            <div>
-              <div className="mb-3 text-sm font-semibold">Portal Access</div>
-              <ul className="space-y-2 text-sm text-muted-foreground">
-                <li><Link href="/merchant" className="transition-colors hover:text-foreground">Merchant Login</Link></li>
-                <li><Link href="/merchant/apply" className="transition-colors hover:text-foreground">Apply as Merchant</Link></li>
-                <li><Link href="/payout-merchant/login" className="transition-colors hover:text-foreground text-amber-400/80">Payout Portal Login</Link></li>
-                <li><Link href="/payout-merchant/signup" className="transition-colors hover:text-foreground text-amber-400/60">Payout Sign Up</Link></li>
-                <li><a href="mailto:support@rasokart.com" className="transition-colors hover:text-foreground">Support</a></li>
-              </ul>
-            </div>
-
-            <div>
-              <div className="mb-3 text-sm font-semibold">Services</div>
-              <ul className="space-y-2 text-sm text-muted-foreground">
-                <li>QR Payment Integration</li>
-                <li>Virtual Account Integration</li>
-                <li>Partner-enabled UPI</li>
-                <li>Merchant Payout Integration</li>
-                <li>Payment Link Integration</li>
-              </ul>
-            </div>
-
-            <div>
-              <div className="mb-3 text-sm font-semibold">Developers</div>
-              <ul className="space-y-2 text-sm text-muted-foreground">
-                <li><a href="https://docs.rasokart.com" className="transition-colors hover:text-foreground">Developer Docs</a></li>
-                <li><Link href="/api-docs" className="transition-colors hover:text-foreground">API Reference</Link></li>
-                <li><Link href="/upi-collection-api" className="transition-colors hover:text-foreground">UPI Integration API</Link></li>
-              </ul>
-            </div>
-          </div>
-
-          <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-border/40 pt-6 text-xs text-muted-foreground sm:flex-row">
-            <span>
-              © {new Date().getFullYear()} Powered by RasoKart. Operated by {companyName}. All rights reserved.
-              {" "}Support: {supportPhone}
-              {" "}· <span className="font-mono text-muted-foreground/80" data-testid="build-version-stamp">{getBuildStampLabel()}</span>
-            </span>
-            <div className="flex flex-wrap gap-x-6 gap-y-1.5 justify-center sm:justify-end">
-              <Link href="/privacy-policy" className="transition-colors hover:text-foreground">Privacy Policy</Link>
-              <Link href="/terms-and-conditions" className="transition-colors hover:text-foreground">Terms of Service</Link>
-              <Link href="/refund-cancellation-policy" className="transition-colors hover:text-foreground">Refund Policy</Link>
-              <Link href="/merchant-agreement" className="transition-colors hover:text-foreground">Merchant Agreement</Link>
-              <Link href="/contact-us" className="transition-colors hover:text-foreground">Contact</Link>
-            </div>
-          </div>
-          {footerText && (
-            <p className="mt-3 text-center text-xs text-muted-foreground/80">{footerText}</p>
-          )}
-        </div>
-      </footer>
+      {/* UNIFIED FULL SITE FOOTER (includes Regulatory Disclosure, Legal/Compliance links, Build Version & Live Status) */}
+      <SiteFooter />
     </div>
   );
 }
