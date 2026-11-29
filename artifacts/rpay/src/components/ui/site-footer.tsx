@@ -181,9 +181,9 @@ export function SiteFooter() {
     <footer className="border-t border-border/40 bg-card/20 mt-auto">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 py-12">
         {/* Top grid: brand + 6 columns */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-8 mb-10">
-          {/* Brand column — spans 1 col on lg */}
-          <div className="col-span-2 sm:col-span-3 lg:col-span-1">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-8 gap-8 mb-10">
+          {/* Brand column — spans 2 cols on lg so long support emails never break awkwardly */}
+          <div className="col-span-2 sm:col-span-3 lg:col-span-2">
             <Link href="/" className="flex items-center gap-2.5 mb-4">
               <RasoKartLogo size={28} />
               <span className="font-bold text-sm text-foreground">RasoKart</span>
