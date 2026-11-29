@@ -139,7 +139,7 @@ const pricingTiers: PricingTier[] = [
     monthlyPrice: "Free",
     yearlyPrice: "Free",
     setupFeeLabel: "No setup fee",
-    accent: "border-border/40",
+    accent: "border-slate-700/80 hover:border-slate-500/80",
     ctaLabel: "Start Free",
     features: [
       "5 Dynamic QR codes",
@@ -155,7 +155,7 @@ const pricingTiers: PricingTier[] = [
     monthlyPrice: "₹999",
     yearlyPrice: "₹9,990",
     setupFeeLabel: "No setup fee · excl. GST",
-    accent: "border-cyan-500/30",
+    accent: "border-cyan-400/45 hover:border-cyan-300/80",
     ctaLabel: "Apply as Merchant",
     features: [
       "25 Dynamic QR codes",
@@ -172,7 +172,7 @@ const pricingTiers: PricingTier[] = [
     yearlyPrice: "₹24,990",
     setupFeeLabel: "Setup fee: ₹999 · excl. GST",
     popular: true,
-    accent: "border-cyan-400/70 ring-1 ring-cyan-400/30",
+    accent: "border-cyan-400/90 ring-1 ring-cyan-400/50 shadow-[inset_0_1px_0_0_rgba(34,211,238,0.3),0_18px_42px_-12px_rgba(6,182,212,0.28)]",
     ctaLabel: "Apply as Merchant",
     features: [
       "100 Dynamic QR codes",
@@ -188,7 +188,7 @@ const pricingTiers: PricingTier[] = [
     monthlyPrice: "₹4,999",
     yearlyPrice: "₹49,990",
     setupFeeLabel: "Setup fee: ₹1,999 · excl. GST",
-    accent: "border-violet-500/40",
+    accent: "border-violet-400/55 hover:border-violet-300/85",
     ctaLabel: "Apply as Merchant",
     features: [
       "500 Dynamic QR codes",
@@ -204,7 +204,7 @@ const pricingTiers: PricingTier[] = [
     monthlyPrice: "₹9,999",
     yearlyPrice: "₹99,990",
     setupFeeLabel: "Setup fee: ₹4,999 · excl. GST",
-    accent: "border-amber-500/40",
+    accent: "border-amber-400/55 hover:border-amber-300/85",
     ctaLabel: "Contact Sales",
     features: [
       "Unlimited QR & VA capacity",
@@ -505,13 +505,13 @@ export default function Landing() {
             <Badge className="mb-5 border-cyan-400/30 bg-cyan-400/10 text-cyan-400" variant="outline">
               Merchant Technology & Payment Integration Platform
             </Badge>
-            <h1 className="mb-5 text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl lg:text-6xl">
+            <h1 className="mb-5 text-4xl font-extrabold leading-[1.12] tracking-tight text-white sm:text-5xl lg:text-6xl">
               Manage Payments, Merchants and{" "}
-              <span className="bg-gradient-to-r from-cyan-400 to-violet-400 bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-cyan-300 via-sky-300 to-violet-300 bg-clip-text text-transparent">
                 Reconciliation from One Platform
               </span>
             </h1>
-            <p className="mb-8 max-w-2xl text-base text-muted-foreground sm:text-lg">
+            <p className="mb-8 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">
               RasoKart provides software tools for merchant onboarding, payment integration, transaction monitoring, reconciliation, reporting and business operations. Payment processing and settlement services are provided through approved banking and payment-service partners, subject to partner onboarding, KYC, risk approval and applicable terms.
             </p>
             <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:gap-4">
@@ -567,13 +567,13 @@ export default function Landing() {
             {services.map((svc) => (
               <div
                 key={svc.title}
-                className="group rounded-2xl border border-border/40 bg-card/40 p-6 backdrop-blur-sm transition-all hover:border-border/80 hover:bg-card/70"
+                className="group rounded-2xl border border-slate-700/75 bg-gradient-to-b from-card/95 to-card/75 p-6 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] backdrop-blur-sm transition-all hover:border-cyan-400/50 hover:bg-card"
               >
                 <div className={`mb-4 inline-flex h-12 w-12 items-center justify-center rounded-xl ${svc.bg}`}>
                   <svc.icon className={`h-6 w-6 ${svc.color}`} />
                 </div>
-                <h3 className="mb-2 text-lg font-semibold">{svc.title}</h3>
-                <p className="text-sm leading-relaxed text-muted-foreground">{svc.description}</p>
+                <h3 className="mb-2 text-lg font-bold tracking-tight text-white">{svc.title}</h3>
+                <p className="text-sm leading-relaxed text-slate-300">{svc.description}</p>
               </div>
             ))}
           </div>
@@ -614,12 +614,12 @@ export default function Landing() {
               {merchantFeatures.map((f) => (
                 <div
                   key={f.label}
-                  className="flex items-center gap-3 rounded-xl border border-border/40 bg-card/40 p-4 text-sm"
+                  className="flex items-center gap-3 rounded-xl border border-slate-700/75 bg-card/85 p-4 text-sm shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]"
                 >
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/15">
                     <f.icon className="h-4 w-4 text-primary" />
                   </div>
-                  <span className="leading-tight text-foreground/80">{f.label}</span>
+                  <span className="font-medium leading-snug text-slate-100">{f.label}</span>
                 </div>
               ))}
             </div>
@@ -638,25 +638,25 @@ export default function Landing() {
             <Badge className="mb-4 border-amber-400/30 bg-amber-400/10 text-amber-400" variant="outline">
               Transparent Plans
             </Badge>
-            <h2 className="text-4xl font-bold tracking-tight sm:text-5xl">
+            <h2 className="text-4xl font-extrabold tracking-tight text-white sm:text-5xl">
               Enterprise Infrastructure,{" "}
-              <span className="bg-gradient-to-r from-amber-400 to-rose-400 bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-amber-300 via-orange-300 to-rose-300 bg-clip-text text-transparent">
                 Startup Pricing
               </span>
             </h2>
-            <p className="mx-auto mt-4 max-w-2xl text-muted-foreground">
+            <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-300">
               Start free and upgrade seamlessly as your transaction volume grows across QR, Virtual Accounts, APIs, and Payouts.
             </p>
 
             {/* Billing cycle toggle */}
-            <div className="mt-6 inline-flex items-center rounded-full border border-border/50 bg-card/60 p-1">
+            <div className="mt-6 inline-flex items-center rounded-full border border-slate-600/80 bg-slate-900/90 p-1 shadow-lg shadow-black/30">
               <button
                 type="button"
                 onClick={() => setBillingCycle("monthly")}
-                className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
+                className={`rounded-full px-5 py-2 text-xs font-bold tracking-wide transition-all ${
                   billingCycle === "monthly"
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
+                    ? "bg-primary text-primary-foreground shadow-sm shadow-cyan-400/30"
+                    : "text-slate-200 hover:text-white"
                 }`}
               >
                 Monthly
@@ -664,14 +664,18 @@ export default function Landing() {
               <button
                 type="button"
                 onClick={() => setBillingCycle("yearly")}
-                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-bold tracking-wide transition-all ${
                   billingCycle === "yearly"
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
+                    ? "bg-primary text-primary-foreground shadow-sm shadow-cyan-400/30"
+                    : "text-slate-200 hover:text-white"
                 }`}
               >
                 Yearly
-                <span className="rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                  billingCycle === "yearly"
+                    ? "bg-slate-950/20 text-slate-950"
+                    : "border border-emerald-400/40 bg-emerald-500/20 text-emerald-300"
+                }`}>
                   Save ~17%
                 </span>
               </button>
@@ -686,35 +690,35 @@ export default function Landing() {
               return (
                 <div
                   key={tier.name}
-                  className={`relative flex flex-col rounded-2xl border bg-card/50 p-5 backdrop-blur-sm transition-all hover:bg-card/80 ${tier.accent}`}
+                  className={`relative flex flex-col rounded-2xl border bg-gradient-to-b from-card/95 to-card/75 p-6 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_12px_32px_-12px_rgba(0,0,0,0.65)] backdrop-blur-sm transition-all hover:from-card hover:to-card/90 ${tier.accent}`}
                 >
                   {tier.popular && (
-                    <span className="mb-3 inline-flex w-fit items-center gap-1 rounded-full border border-cyan-400/40 bg-cyan-400/15 px-2.5 py-0.5 text-[11px] font-semibold text-cyan-300">
+                    <span className="mb-3 inline-flex w-fit items-center gap-1 rounded-full border border-cyan-300/60 bg-cyan-400/20 px-3 py-0.5 text-xs font-bold text-cyan-200">
                       <Sparkles className="h-3 w-3" />
                       Most Popular
                     </span>
                   )}
-                  <h3 className="text-lg font-bold text-foreground">{tier.name}</h3>
-                  <p className="mt-1 text-xs text-muted-foreground">{tier.tagline}</p>
+                  <h3 className="text-xl font-bold tracking-tight text-white">{tier.name}</h3>
+                  <p className="mt-1.5 text-sm leading-snug text-slate-300">{tier.tagline}</p>
 
-                  <div className="my-5 border-y border-border/30 py-4">
-                    <div className="flex items-baseline gap-1">
-                      <span className="text-3xl font-extrabold tracking-tight text-foreground">{displayPrice}</span>
+                  <div className="my-5 border-y border-slate-700/70 py-4">
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="text-4xl font-extrabold tracking-tight tabular-nums text-white">{displayPrice}</span>
                       {!isFree && (
-                        <span className="text-xs text-muted-foreground">
+                        <span className="text-xs font-semibold text-slate-300">
                           /{billingCycle === "monthly" ? "mo" : "yr"} + GST
                         </span>
                       )}
                     </div>
-                    <p className="mt-1.5 text-[11px] text-muted-foreground">
+                    <p className="mt-2 text-xs font-medium text-cyan-300/90">
                       {tier.setupFeeLabel}
                     </p>
                   </div>
 
-                  <ul className="mb-6 flex-1 space-y-2.5">
+                  <ul className="mb-6 flex-1 space-y-3">
                     {tier.features.map((feat) => (
-                      <li key={feat} className="flex items-start gap-2 text-xs text-foreground/85">
-                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                      <li key={feat} className="flex items-start gap-2.5 text-sm font-medium leading-snug text-slate-100">
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
                         <span>{feat}</span>
                       </li>
                     ))}
@@ -732,10 +736,10 @@ export default function Landing() {
                     <Button
                       size="sm"
                       variant={tier.popular ? "default" : "outline"}
-                      className={`w-full gap-1.5 ${
+                      className={`w-full gap-1.5 font-semibold transition-all ${
                         tier.popular
-                          ? "bg-gradient-to-r from-cyan-500 to-violet-500 text-white hover:opacity-90 border-0"
-                          : "border-border/60"
+                          ? "border-0 bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-500 text-slate-950 shadow-lg shadow-cyan-500/25 hover:opacity-95"
+                          : "border-slate-500/80 bg-white/[0.04] text-white hover:border-cyan-400/80 hover:bg-cyan-400/15 hover:text-cyan-200"
                       }`}
                     >
                       {tier.ctaLabel}
@@ -747,7 +751,7 @@ export default function Landing() {
             })}
           </div>
 
-          <p className="mt-6 text-center text-xs text-muted-foreground">
+          <p className="mt-7 text-center text-sm leading-relaxed text-slate-300">
             All paid subscriptions and one-time setup fees exclude applicable GST. New merchants onboard via Merchant Apply and can activate or upgrade paid tiers inside the Merchant Portal after KYC approval.{" "}
             <Link href="/contact-us" className="text-primary hover:underline">
               Talk to our team
@@ -1117,14 +1121,14 @@ export default function Landing() {
             </h2>
           </div>
 
-          <div className="rounded-2xl border border-border/40 bg-card/40 px-5 sm:px-7 py-2 backdrop-blur-sm">
+          <div className="rounded-2xl border border-slate-700/75 bg-card/85 px-5 sm:px-7 py-2 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] backdrop-blur-sm">
             <Accordion type="single" collapsible className="w-full">
               {landingFaqs.map((item, idx) => (
-                <AccordionItem key={item.q} value={`faq-${idx}`} className="border-border/30 last:border-b-0">
-                  <AccordionTrigger className="text-left text-sm sm:text-base font-medium text-foreground hover:no-underline hover:text-cyan-300">
+                <AccordionItem key={item.q} value={`faq-${idx}`} className="border-slate-700/60 last:border-b-0">
+                  <AccordionTrigger className="text-left text-sm sm:text-base font-semibold text-white hover:no-underline hover:text-cyan-300">
                     {item.q}
                   </AccordionTrigger>
-                  <AccordionContent className="text-sm leading-relaxed text-muted-foreground">
+                  <AccordionContent className="text-sm leading-relaxed text-slate-300">
                     {item.a}
                   </AccordionContent>
                 </AccordionItem>
@@ -1170,9 +1174,9 @@ export default function Landing() {
 
             {/* Dynamic clickable contact info */}
             <div className="flex flex-col justify-center gap-6">
-              <div className="rounded-2xl border border-border/40 bg-card/40 p-6 backdrop-blur-sm">
-                <h3 className="mb-4 font-semibold">Get in Touch</h3>
-                <div className="space-y-3.5 text-sm text-muted-foreground">
+              <div className="rounded-2xl border border-slate-700/75 bg-card/85 p-6 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] backdrop-blur-sm">
+                <h3 className="mb-4 text-lg font-bold text-white">Get in Touch</h3>
+                <div className="space-y-3.5 text-sm font-medium text-slate-200">
                   <a
                     href={`mailto:${contactEmail}`}
                     className="flex items-center gap-3 hover:text-foreground transition-colors"
