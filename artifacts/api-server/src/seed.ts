@@ -2611,17 +2611,14 @@ export async function seed() {
       logger.info("crypto_assets_seeded");
     }
 
-    const [provCount] = await db.select({ c: count() }).from(cryptoProviderSettingsTable);
-    if ((provCount?.c ?? 0) === 0) {
-      await db.insert(cryptoProviderSettingsTable).values({
-        mode: "hybrid",
-        provider: "direct_wallet",
-        environment: "sandbox",
-        isEnabled: true,
-        autoCreditEnabled: false,
-      });
-      logger.info("crypto_provider_settings_seeded");
-    }
+    await db.insert(cryptoProviderSettingsTable).values({
+      singletonKey: "default",
+      mode: "hybrid",
+      provider: "direct_wallet",
+      environment: "sandbox",
+      isEnabled: true,
+      autoCreditEnabled: false,
+    }).onConflictDoNothing();
   } catch (cryptoErr) {
     logger.warn({ err: cryptoErr }, "crypto_seed_skipped — table may not exist yet, will retry on next start");
   }

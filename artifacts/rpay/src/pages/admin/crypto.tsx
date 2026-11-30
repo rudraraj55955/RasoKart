@@ -94,6 +94,12 @@ function txStatusBadge(status: CryptoTransaction["status"]) {
           Rejected
         </Badge>
       );
+    case "expired":
+      return (
+        <Badge className="bg-muted text-muted-foreground border-border">
+          Expired
+        </Badge>
+      );
   }
 }
 
@@ -547,6 +553,7 @@ export default function AdminCrypto() {
                     <SelectItem value="submitted">TXID Submitted</SelectItem>
                     <SelectItem value="completed">Completed</SelectItem>
                     <SelectItem value="rejected">Rejected</SelectItem>
+                    <SelectItem value="expired">Expired</SelectItem>
                   </SelectContent>
                 </Select>
                 <Select
@@ -1053,17 +1060,21 @@ export default function AdminCrypto() {
                 />
               </div>
 
-              <div className="flex items-center justify-between rounded-lg border border-border/60 p-3.5">
+              <div className="flex items-center justify-between rounded-lg border border-border/60 p-3.5 opacity-80">
                 <div>
-                  <Label className="text-sm font-medium">Auto-Credit Verified Webhook Deposits</Label>
+                  <div className="flex items-center gap-2">
+                    <Label className="text-sm font-medium">Auto-Credit Verified Webhook Deposits</Label>
+                    <Badge variant="outline" className="text-[10px]">
+                      Coming Soon
+                    </Badge>
+                  </div>
                   <p className="text-xs text-muted-foreground">
-                    Automatically credit merchant wallet when provider IPN confirms required block confirmations
+                    Manual TXID verification is enforced for all deposits until provider IPN webhooks are activated
                   </p>
                 </div>
                 <Switch
-                  disabled={!isSuperAdmin}
-                  checked={providerForm.autoCreditEnabled}
-                  onCheckedChange={(v) => setProviderForm((f) => ({ ...f, autoCreditEnabled: v }))}
+                  disabled
+                  checked={false}
                 />
               </div>
 
@@ -1071,7 +1082,7 @@ export default function AdminCrypto() {
                 <div className="flex justify-end pt-2">
                   <Button
                     disabled={updateSettingsMutation.isPending}
-                    onClick={() => updateSettingsMutation.mutate(providerForm)}
+                    onClick={() => updateSettingsMutation.mutate({ ...providerForm, autoCreditEnabled: false })}
                   >
                     {updateSettingsMutation.isPending ? "Saving…" : "Save Gateway Settings"}
                   </Button>

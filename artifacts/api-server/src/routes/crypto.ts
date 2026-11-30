@@ -11,7 +11,8 @@ import {
   walletLedgerTable,
   auditLogsTable,
 } from "@workspace/db";
-import { requireAuth, requireAdmin, requireSuperAdmin } from "../middlewares/auth";
+import { requireAuth, requireAdmin, requireSuperAdmin, requireAdminPermission } from "../middlewares/auth";
+import { resolveUserPermissions, checkPermission } from "../services/permissionResolver";
 import { encryptSecret } from "../helpers/cryptoUtils";
 
 const router: IRouter = Router();
@@ -20,6 +21,12 @@ router.use(requireAuth);
 const VALID_MODES = ["hybrid", "direct_wallet", "provider_api"] as const;
 const VALID_PROVIDERS = ["direct_wallet", "nowpayments", "coinpayments"] as const;
 const VALID_ENVIRONMENTS = ["sandbox", "live"] as const;
+const DEPOSIT_QUOTE_TTL_MS = 30 * 60 * 1000; // 30-minute rate lock window
+const requireCryptoAdmin = requireAdminPermission(["admin_transactions", "admin_payouts"], "OR");
+
+export function normalizeTxHash(raw: string): string {
+  return raw.trim().toLowerCase();
+}
 
 function num(v: string | number | null | undefined): number {
   const n = Number(v ?? 0);
@@ -55,7 +62,7 @@ export function isValidWalletAddress(raw: string, network: string): boolean {
     return /^0x[a-fA-F0-9]{40}$/.test(addr);
   }
   if (net === "BITCOIN" || net === "BTC") {
-    return /^(bc1[a-z0-9]{25,62}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})$/.test(addr);
+    return /^(bc1[a-z0-9]{25,62}|BC1[A-Z0-9]{25,62}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})$/.test(addr);
   }
   return /^[a-zA-Z0-9:._-]{20,128}$/.test(addr);
 }
@@ -153,6 +160,7 @@ function serializeTx(
     provider: t.provider,
     providerOrderId: t.providerOrderId,
     status: t.status,
+    expiresAt: t.expiresAt,
     remarks: t.remarks,
     adminNotes: t.adminNotes,
     reviewedBy: t.reviewedBy,
@@ -166,18 +174,30 @@ function serializeTx(
 }
 
 async function getOrCreateProviderSettings() {
-  const [existing] = await db.select().from(cryptoProviderSettingsTable).limit(1);
+  const [existing] = await db
+    .select()
+    .from(cryptoProviderSettingsTable)
+    .where(eq(cryptoProviderSettingsTable.singletonKey, "default"))
+    .limit(1);
   if (existing) return existing;
-  const [created] = await db
+
+  await db
     .insert(cryptoProviderSettingsTable)
     .values({
+      singletonKey: "default",
       mode: "hybrid",
       provider: "direct_wallet",
       environment: "sandbox",
       isEnabled: true,
       autoCreditEnabled: false,
     })
-    .returning();
+    .onConflictDoNothing();
+
+  const [created] = await db
+    .select()
+    .from(cryptoProviderSettingsTable)
+    .where(eq(cryptoProviderSettingsTable.singletonKey, "default"))
+    .limit(1);
   return created!;
 }
 
@@ -341,6 +361,13 @@ router.post("/deposits", async (req, res, next) => {
       return;
     }
 
+    if (settings.mode === "provider_api") {
+      res.status(503).json({
+        error: "Provider-API-only mode is active, but external provider invoice generation is not yet live. Switch Operating Mode to Hybrid or Direct Wallets in Admin → Crypto Payments → Gateway Settings.",
+      });
+      return;
+    }
+
     const { assetId, inrAmount, cryptoAmount, remarks } = req.body as {
       assetId?: number;
       inrAmount?: number;
@@ -395,6 +422,8 @@ router.post("/deposits", async (req, res, next) => {
       return;
     }
 
+    const expiresAt = new Date(Date.now() + DEPOSIT_QUOTE_TTL_MS);
+
     const [created] = await db
       .insert(cryptoTransactionsTable)
       .values({
@@ -410,8 +439,9 @@ router.post("/deposits", async (req, res, next) => {
         feeInr: fmt2(calc.feeInr),
         netInrAmount: fmt2(calc.netInrAmount),
         destinationAddress: asset.walletAddress.trim(),
-        provider: settings.provider,
+        provider: "direct_wallet",
         status: "pending",
+        expiresAt,
         remarks: typeof remarks === "string" ? remarks.trim().slice(0, 500) || null : null,
       })
       .returning();
@@ -443,11 +473,12 @@ router.post("/deposits/:id/submit-tx", async (req, res, next) => {
     }
 
     const { txHash, senderAddress } = req.body as { txHash?: string; senderAddress?: string };
-    const cleanHash = typeof txHash === "string" ? txHash.trim() : "";
-    if (!isValidTxHash(cleanHash)) {
+    const rawHash = typeof txHash === "string" ? txHash.trim() : "";
+    if (!isValidTxHash(rawHash)) {
       res.status(400).json({ error: "Valid blockchain TXID / transaction hash (16–128 characters) is required" });
       return;
     }
+    const cleanHash = normalizeTxHash(rawHash);
 
     const [existing] = await db
       .select()
@@ -465,15 +496,27 @@ router.post("/deposits/:id/submit-tx", async (req, res, next) => {
       return;
     }
 
-    // Prevent TXID reuse across non-rejected deposits
+    if (existing.expiresAt && new Date(existing.expiresAt).getTime() < Date.now()) {
+      await db
+        .update(cryptoTransactionsTable)
+        .set({ status: "expired", updatedAt: new Date() })
+        .where(and(eq(cryptoTransactionsTable.id, id), eq(cryptoTransactionsTable.status, "pending")));
+      res.status(410).json({
+        error: "This deposit rate quote has expired. Please create a fresh deposit order at the current exchange rate.",
+      });
+      return;
+    }
+
+    // Prevent TXID reuse across non-rejected/non-expired orders (case-insensitive + backed by DB partial unique index)
     const [duplicate] = await db
       .select({ id: cryptoTransactionsTable.id })
       .from(cryptoTransactionsTable)
       .where(
         and(
-          eq(cryptoTransactionsTable.txHash, cleanHash),
+          sql`LOWER(${cryptoTransactionsTable.txHash}) = ${cleanHash}`,
           ne(cryptoTransactionsTable.id, id),
           ne(cryptoTransactionsTable.status, "rejected"),
+          ne(cryptoTransactionsTable.status, "expired"),
         ),
       )
       .limit(1);
@@ -483,22 +526,32 @@ router.post("/deposits/:id/submit-tx", async (req, res, next) => {
       return;
     }
 
-    const [updated] = await db
-      .update(cryptoTransactionsTable)
-      .set({
-        txHash: cleanHash,
-        senderAddress: typeof senderAddress === "string" ? senderAddress.trim().slice(0, 150) || null : existing.senderAddress,
-        status: "submitted",
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(cryptoTransactionsTable.id, id),
-          eq(cryptoTransactionsTable.merchantId, user.merchantId),
-          or(eq(cryptoTransactionsTable.status, "pending"), eq(cryptoTransactionsTable.status, "submitted")),
-        ),
-      )
-      .returning();
+    let updated;
+    try {
+      const [row] = await db
+        .update(cryptoTransactionsTable)
+        .set({
+          txHash: cleanHash,
+          senderAddress: typeof senderAddress === "string" ? senderAddress.trim().slice(0, 150) || null : existing.senderAddress,
+          status: "submitted",
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(cryptoTransactionsTable.id, id),
+            eq(cryptoTransactionsTable.merchantId, user.merchantId),
+            or(eq(cryptoTransactionsTable.status, "pending"), eq(cryptoTransactionsTable.status, "submitted")),
+          ),
+        )
+        .returning();
+      updated = row;
+    } catch (err: any) {
+      if (err?.code === "23505") {
+        res.status(409).json({ error: "This blockchain TXID has already been submitted on another order" });
+        return;
+      }
+      throw err;
+    }
 
     if (!updated) {
       res.status(409).json({ error: "Deposit order can no longer be updated" });
@@ -537,13 +590,38 @@ router.post("/payouts", async (req, res, next) => {
       return;
     }
 
-    const { assetId, inrAmount, cryptoAmount, destinationAddress, remarks } = req.body as {
+    const { assetId, inrAmount, cryptoAmount, destinationAddress, remarks, idempotencyKey: bodyIdempKey } = req.body as {
       assetId?: number;
       inrAmount?: number;
       cryptoAmount?: number;
       destinationAddress?: string;
       remarks?: string;
+      idempotencyKey?: string;
     };
+    const headerIdempKey = req.header("idempotency-key") ?? req.header("x-idempotency-key");
+    const rawIdempKey = typeof headerIdempKey === "string" && headerIdempKey.trim()
+      ? headerIdempKey.trim()
+      : typeof bodyIdempKey === "string" && bodyIdempKey.trim()
+      ? bodyIdempKey.trim()
+      : "";
+    const idempotencyKey = rawIdempKey ? rawIdempKey.slice(0, 128) : null;
+
+    if (idempotencyKey) {
+      const [existingByIdemp] = await db
+        .select()
+        .from(cryptoTransactionsTable)
+        .where(
+          and(
+            eq(cryptoTransactionsTable.merchantId, user.merchantId),
+            eq(cryptoTransactionsTable.idempotencyKey, idempotencyKey),
+          ),
+        )
+        .limit(1);
+      if (existingByIdemp) {
+        res.status(200).json({ transaction: serializeTx(existingByIdemp), idempotentReplay: true });
+        return;
+      }
+    }
 
     const parsedAssetId = Number(assetId);
     if (!Number.isInteger(parsedAssetId) || parsedAssetId <= 0) {
@@ -593,84 +671,127 @@ router.post("/payouts", async (req, res, next) => {
 
     const refId = generateCryptoReference("payout");
 
-    const result = await db.transaction(async (tx) => {
-      await tx
-        .insert(merchantWalletsTable)
-        .values({ merchantId: user.merchantId })
-        .onConflictDoNothing();
+    let result;
+    try {
+      result = await db.transaction(async (tx) => {
+        if (idempotencyKey) {
+          const [existingByIdemp] = await tx
+            .select()
+            .from(cryptoTransactionsTable)
+            .where(
+              and(
+                eq(cryptoTransactionsTable.merchantId, user.merchantId),
+                eq(cryptoTransactionsTable.idempotencyKey, idempotencyKey),
+              ),
+            )
+            .limit(1);
+          if (existingByIdemp) {
+            return { transaction: existingByIdemp, idempotentReplay: true as const };
+          }
+        }
 
-      const walletRows = await tx.execute(
-        sql`SELECT id, available_balance, pending_balance, hold_balance FROM merchant_wallets WHERE merchant_id = ${user.merchantId} FOR UPDATE`,
-      );
-      const w = (walletRows.rows?.[0] ?? null) as {
-        id: number;
-        available_balance: string;
-        pending_balance: string;
-        hold_balance: string;
-      } | null;
+        await tx
+          .insert(merchantWalletsTable)
+          .values({ merchantId: user.merchantId })
+          .onConflictDoNothing();
 
-      const availBefore = num(w?.available_balance);
-      const pendingBefore = num(w?.pending_balance);
-      const holdBefore = num(w?.hold_balance);
+        const walletRows = await tx.execute(
+          sql`SELECT id, available_balance, pending_balance, hold_balance FROM merchant_wallets WHERE merchant_id = ${user.merchantId} FOR UPDATE`,
+        );
+        const w = (walletRows.rows?.[0] ?? null) as {
+          id: number;
+          available_balance: string;
+          pending_balance: string;
+          hold_balance: string;
+        } | null;
 
-      if (availBefore < calc.netInrAmount) {
-        return { error: `Insufficient available wallet balance. Required ₹${calc.netInrAmount.toLocaleString("en-IN")} (incl. fee), available ₹${availBefore.toLocaleString("en-IN")}.` as const };
-      }
+        const availBefore = num(w?.available_balance);
+        const pendingBefore = num(w?.pending_balance);
+        const holdBefore = num(w?.hold_balance);
 
-      const availAfter = Math.round((availBefore - calc.netInrAmount) * 100) / 100;
-      const holdAfter = Math.round((holdBefore + calc.netInrAmount) * 100) / 100;
+        if (availBefore < calc.netInrAmount) {
+          return { error: `Insufficient available wallet balance. Required ₹${calc.netInrAmount.toLocaleString("en-IN")} (incl. fee), available ₹${availBefore.toLocaleString("en-IN")}.` as const };
+        }
 
-      await tx
-        .update(merchantWalletsTable)
-        .set({
-          availableBalance: fmt2(availAfter),
-          holdBalance: fmt2(holdAfter),
-          updatedAt: new Date(),
-        })
-        .where(eq(merchantWalletsTable.merchantId, user.merchantId));
+        const availAfter = Math.round((availBefore - calc.netInrAmount) * 100) / 100;
+        const holdAfter = Math.round((holdBefore + calc.netInrAmount) * 100) / 100;
 
-      const [created] = await tx
-        .insert(cryptoTransactionsTable)
-        .values({
-          referenceId: refId,
+        await tx
+          .update(merchantWalletsTable)
+          .set({
+            availableBalance: fmt2(availAfter),
+            holdBalance: fmt2(holdAfter),
+            updatedAt: new Date(),
+          })
+          .where(eq(merchantWalletsTable.merchantId, user.merchantId));
+
+        const [created] = await tx
+          .insert(cryptoTransactionsTable)
+          .values({
+            referenceId: refId,
+            idempotencyKey,
+            merchantId: user.merchantId,
+            direction: "payout",
+            assetId: asset.id,
+            symbol: asset.symbol,
+            network: asset.network,
+            cryptoAmount: fmt8(calc.cryptoAmount),
+            inrRate: asset.inrRate,
+            inrAmount: fmt2(calc.inrAmount),
+            feeInr: fmt2(calc.feeInr),
+            netInrAmount: fmt2(calc.netInrAmount),
+            destinationAddress: cleanDest,
+            provider: settings.provider,
+            status: "pending",
+            remarks: typeof remarks === "string" ? remarks.trim().slice(0, 500) || null : null,
+            walletDebited: true,
+          })
+          .returning();
+
+        await tx.insert(walletLedgerTable).values({
           merchantId: user.merchantId,
-          direction: "payout",
-          assetId: asset.id,
-          symbol: asset.symbol,
-          network: asset.network,
-          cryptoAmount: fmt8(calc.cryptoAmount),
-          inrRate: asset.inrRate,
-          inrAmount: fmt2(calc.inrAmount),
-          feeInr: fmt2(calc.feeInr),
-          netInrAmount: fmt2(calc.netInrAmount),
-          destinationAddress: cleanDest,
-          provider: settings.provider,
-          status: "pending",
-          remarks: typeof remarks === "string" ? remarks.trim().slice(0, 500) || null : null,
-          walletDebited: true,
-        })
-        .returning();
+          txnType: "hold_created",
+          bucket: "available",
+          amount: fmt2(-calc.netInrAmount),
+          availableBefore: fmt2(availBefore),
+          availableAfter: fmt2(availAfter),
+          pendingBefore: fmt2(pendingBefore),
+          pendingAfter: fmt2(pendingBefore),
+          referenceType: "crypto_payout",
+          referenceId: created!.id,
+          description: `Crypto payout hold ${refId} — ${fmt8(calc.cryptoAmount)} ${asset.symbol} (${asset.network})`,
+          createdBy: user.id ?? null,
+        });
 
-      await tx.insert(walletLedgerTable).values({
-        merchantId: user.merchantId,
-        txnType: "hold_created",
-        bucket: "available",
-        amount: fmt2(-calc.netInrAmount),
-        availableBefore: fmt2(availBefore),
-        availableAfter: fmt2(availAfter),
-        pendingBefore: fmt2(pendingBefore),
-        pendingAfter: fmt2(pendingBefore),
-        referenceType: "crypto_payout",
-        referenceId: created!.id,
-        description: `Crypto payout hold ${refId} — ${fmt8(calc.cryptoAmount)} ${asset.symbol} (${asset.network})`,
-        createdBy: user.id ?? null,
+        return { transaction: created!, idempotentReplay: false as const };
       });
-
-      return { transaction: created! };
-    });
+    } catch (err: any) {
+      if (err?.code === "23505" && idempotencyKey) {
+        const [existingByIdemp] = await db
+          .select()
+          .from(cryptoTransactionsTable)
+          .where(
+            and(
+              eq(cryptoTransactionsTable.merchantId, user.merchantId),
+              eq(cryptoTransactionsTable.idempotencyKey, idempotencyKey),
+            ),
+          )
+          .limit(1);
+        if (existingByIdemp) {
+          res.status(200).json({ transaction: serializeTx(existingByIdemp), idempotentReplay: true });
+          return;
+        }
+      }
+      throw err;
+    }
 
     if ("error" in result) {
       res.status(400).json({ error: result.error });
+      return;
+    }
+
+    if (result.idempotentReplay) {
+      res.status(200).json({ transaction: serializeTx(result.transaction), idempotentReplay: true });
       return;
     }
 
@@ -690,7 +811,7 @@ router.post("/payouts", async (req, res, next) => {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 // GET /api/crypto/admin/summary — platform-wide clickable KPIs
-router.get("/admin/summary", requireAdmin, async (_req, res, next) => {
+router.get("/admin/summary", ...requireCryptoAdmin, async (_req, res, next) => {
   try {
     const [[agg], [assetAgg]] = await Promise.all([
       db
@@ -745,7 +866,7 @@ router.get("/admin/summary", requireAdmin, async (_req, res, next) => {
 });
 
 // GET /api/crypto/admin/assets — all coins & networks
-router.get("/admin/assets", requireAdmin, async (_req, res, next) => {
+router.get("/admin/assets", ...requireCryptoAdmin, async (_req, res, next) => {
   try {
     const rows = await db
       .select()
@@ -955,7 +1076,7 @@ router.put("/admin/assets/:id", requireAdmin, requireSuperAdmin, async (req, res
 });
 
 // GET /api/crypto/admin/provider-settings — masked provider config
-router.get("/admin/provider-settings", requireAdmin, async (_req, res, next) => {
+router.get("/admin/provider-settings", ...requireCryptoAdmin, async (_req, res, next) => {
   try {
     const s = await getOrCreateProviderSettings();
     res.json({
@@ -1002,7 +1123,13 @@ router.put("/admin/provider-settings", requireAdmin, requireSuperAdmin, async (r
       update.webhookUrl = body.webhookUrl.trim().slice(0, 500) || null;
     }
     if (typeof body.isEnabled === "boolean") update.isEnabled = body.isEnabled;
-    if (typeof body.autoCreditEnabled === "boolean") update.autoCreditEnabled = body.autoCreditEnabled;
+    if (body.autoCreditEnabled === true) {
+      res.status(400).json({
+        error: "Automatic webhook credit is not yet active; keep autoCreditEnabled disabled until provider IPN webhooks are configured.",
+      });
+      return;
+    }
+    if (body.autoCreditEnabled === false) update.autoCreditEnabled = false;
 
     if (typeof body.apiKey === "string" && body.apiKey.trim()) {
       update.apiKeyEncrypted = encryptSecret(body.apiKey.trim());
@@ -1047,7 +1174,7 @@ router.put("/admin/provider-settings", requireAdmin, requireSuperAdmin, async (r
 });
 
 // GET /api/crypto/admin/transactions — all merchant crypto deposits & payouts
-router.get("/admin/transactions", requireAdmin, async (req, res, next) => {
+router.get("/admin/transactions", ...requireCryptoAdmin, async (req, res, next) => {
   try {
     const { direction, status, symbol, search, page = "1", limit = "20" } =
       req.query as Record<string, string>;
@@ -1109,7 +1236,7 @@ router.get("/admin/transactions", requireAdmin, async (req, res, next) => {
 });
 
 // POST /api/crypto/admin/transactions/:id/approve — approve & settle deposit or payout atomically
-router.post("/admin/transactions/:id/approve", requireAdmin, async (req, res, next) => {
+router.post("/admin/transactions/:id/approve", ...requireCryptoAdmin, async (req, res, next) => {
   try {
     const actor = (req as any).user;
     const id = parseInt(req.params["id"] as string, 10);
@@ -1121,64 +1248,168 @@ router.post("/admin/transactions/:id/approve", requireAdmin, async (req, res, ne
     const { txHash, adminNotes } = req.body as { txHash?: string; adminNotes?: string };
     const cleanHash = typeof txHash === "string" ? txHash.trim() : "";
     const cleanNotes = typeof adminNotes === "string" ? adminNotes.trim().slice(0, 500) || null : null;
+    const actorPerms = actor?.isSuperAdmin ? null : await resolveUserPermissions(actor, res);
 
-    const outcome = await db.transaction(async (tx) => {
-      const locked = await tx.execute(
-        sql`SELECT * FROM crypto_transactions WHERE id = ${id} FOR UPDATE`,
-      );
-      const raw = locked.rows?.[0] as Record<string, any> | undefined;
-      if (!raw) return { statusCode: 404 as const, error: "Crypto transaction not found" };
+    let outcome;
+    try {
+      outcome = await db.transaction(async (tx) => {
+        const locked = await tx.execute(
+          sql`SELECT * FROM crypto_transactions WHERE id = ${id} FOR UPDATE`,
+        );
+        const raw = locked.rows?.[0] as Record<string, any> | undefined;
+        if (!raw) return { statusCode: 404 as const, error: "Crypto transaction not found" };
 
-      if (raw.status === "completed" || raw.status === "rejected") {
-        return { statusCode: 409 as const, error: `Transaction is already ${raw.status}` };
-      }
-
-      const direction = raw.direction as "deposit" | "payout";
-      const merchantId = Number(raw.merchant_id);
-      const inrAmount = num(raw.inr_amount);
-      const feeInr = num(raw.fee_inr);
-      const netInrAmount = num(raw.net_inr_amount);
-      const refId = String(raw.reference_id);
-      const symbol = String(raw.symbol);
-      const network = String(raw.network);
-      const cryptoAmount = num(raw.crypto_amount);
-
-      if (direction === "payout") {
-        const finalHash = cleanHash || (typeof raw.tx_hash === "string" ? raw.tx_hash.trim() : "");
-        if (!isValidTxHash(finalHash)) {
-          return { statusCode: 400 as const, error: "Valid outbound blockchain TXID is required to complete a crypto payout" };
+        const direction = raw.direction as "deposit" | "payout";
+        const requiredPerm = direction === "payout" ? "admin_payouts" : "admin_transactions";
+        if (!actor?.isSuperAdmin && !checkPermission(actorPerms!, requiredPerm)) {
+          return { statusCode: 403 as const, error: `Permission denied: ${requiredPerm} required` };
         }
-        const [dupPayoutTx] = await tx
+
+        if (raw.status === "completed" || raw.status === "rejected" || raw.status === "expired") {
+          return { statusCode: 409 as const, error: `Transaction is already ${raw.status}` };
+        }
+
+        const merchantId = Number(raw.merchant_id);
+        const inrAmount = num(raw.inr_amount);
+        const feeInr = num(raw.fee_inr);
+        const netInrAmount = num(raw.net_inr_amount);
+        const refId = String(raw.reference_id);
+        const symbol = String(raw.symbol);
+        const network = String(raw.network);
+        const cryptoAmount = num(raw.crypto_amount);
+
+        if (direction === "payout") {
+          const rawFinalHash = cleanHash || (typeof raw.tx_hash === "string" ? raw.tx_hash.trim() : "");
+          if (!isValidTxHash(rawFinalHash)) {
+            return { statusCode: 400 as const, error: "Valid outbound blockchain TXID is required to complete a crypto payout" };
+          }
+          const finalHash = normalizeTxHash(rawFinalHash);
+          const [dupPayoutTx] = await tx
+            .select({ id: cryptoTransactionsTable.id })
+            .from(cryptoTransactionsTable)
+            .where(
+              and(
+                sql`LOWER(${cryptoTransactionsTable.txHash}) = ${finalHash}`,
+                ne(cryptoTransactionsTable.id, id),
+                ne(cryptoTransactionsTable.status, "rejected"),
+                ne(cryptoTransactionsTable.status, "expired"),
+              ),
+            )
+            .limit(1);
+          if (dupPayoutTx) {
+            return { statusCode: 409 as const, error: "This blockchain TXID is already linked to another transaction" };
+          }
+
+          const wRows = await tx.execute(
+            sql`SELECT available_balance, pending_balance, hold_balance, total_payout, total_charges FROM merchant_wallets WHERE merchant_id = ${merchantId} FOR UPDATE`,
+          );
+          const w = wRows.rows?.[0] as Record<string, any> | undefined;
+          const avail = num(w?.available_balance);
+          const pending = num(w?.pending_balance);
+          const holdBefore = num(w?.hold_balance);
+          const holdAfter = Math.max(0, Math.round((holdBefore - netInrAmount) * 100) / 100);
+          const totalPayoutAfter = Math.round((num(w?.total_payout) + inrAmount) * 100) / 100;
+          const totalChargesAfter = Math.round((num(w?.total_charges) + feeInr) * 100) / 100;
+
+          await tx
+            .update(merchantWalletsTable)
+            .set({
+              holdBalance: fmt2(holdAfter),
+              totalPayout: fmt2(totalPayoutAfter),
+              totalCharges: fmt2(totalChargesAfter),
+              updatedAt: new Date(),
+            })
+            .where(eq(merchantWalletsTable.merchantId, merchantId));
+
+          await tx.insert(walletLedgerTable).values({
+            merchantId,
+            txnType: "payout_success",
+            bucket: "hold",
+            amount: fmt2(-netInrAmount),
+            availableBefore: fmt2(avail),
+            availableAfter: fmt2(avail),
+            pendingBefore: fmt2(pending),
+            pendingAfter: fmt2(pending),
+            referenceType: "crypto_payout",
+            referenceId: id,
+            description: `Crypto payout completed ${refId} — ${fmt8(cryptoAmount)} ${symbol} (${network}) TX: ${finalHash.slice(0, 16)}…`,
+            createdBy: actor?.id ?? null,
+          });
+
+          const [updated] = await tx
+            .update(cryptoTransactionsTable)
+            .set({
+              status: "completed",
+              txHash: finalHash,
+              adminNotes: cleanNotes ?? raw.admin_notes,
+              reviewedBy: actor?.id ?? null,
+              reviewedAt: new Date(),
+              updatedAt: new Date(),
+            })
+            .where(eq(cryptoTransactionsTable.id, id))
+            .returning();
+
+          await tx.insert(auditLogsTable).values({
+            adminId: actor?.id ?? null,
+            adminEmail: actor?.email ?? null,
+            action: "crypto_payout_approved",
+            targetType: "crypto_transaction",
+            targetId: id,
+            details: JSON.stringify({ referenceId: refId, symbol, network, inrAmount, txHash: finalHash }),
+            ipAddress: req.ip ?? null,
+          });
+
+          return { statusCode: 200 as const, transaction: updated! };
+        }
+
+        // Deposit approval — enforce quote expiry for unsubmitted deposits and credit merchant wallet atomically
+        if (raw.status === "pending" && raw.expires_at && new Date(raw.expires_at).getTime() < Date.now()) {
+          await tx
+            .update(cryptoTransactionsTable)
+            .set({ status: "expired", updatedAt: new Date() })
+            .where(eq(cryptoTransactionsTable.id, id));
+          return { statusCode: 410 as const, error: "Deposit rate quote expired before payment was submitted and cannot be approved" };
+        }
+        if (raw.wallet_credited) {
+          return { statusCode: 409 as const, error: "Deposit has already been credited to merchant wallet" };
+        }
+        const rawFinalHash = cleanHash || (typeof raw.tx_hash === "string" ? raw.tx_hash.trim() : "");
+        if (!isValidTxHash(rawFinalHash)) {
+          return { statusCode: 400 as const, error: "Valid blockchain TXID is required to approve a crypto deposit" };
+        }
+        const finalHash = normalizeTxHash(rawFinalHash);
+        const [dupDepositTx] = await tx
           .select({ id: cryptoTransactionsTable.id })
           .from(cryptoTransactionsTable)
           .where(
             and(
-              eq(cryptoTransactionsTable.txHash, finalHash),
+              sql`LOWER(${cryptoTransactionsTable.txHash}) = ${finalHash}`,
               ne(cryptoTransactionsTable.id, id),
               ne(cryptoTransactionsTable.status, "rejected"),
+              ne(cryptoTransactionsTable.status, "expired"),
             ),
           )
           .limit(1);
-        if (dupPayoutTx) {
+        if (dupDepositTx) {
           return { statusCode: 409 as const, error: "This blockchain TXID is already linked to another transaction" };
         }
 
+        await tx.insert(merchantWalletsTable).values({ merchantId }).onConflictDoNothing();
         const wRows = await tx.execute(
-          sql`SELECT available_balance, pending_balance, hold_balance, total_payout, total_charges FROM merchant_wallets WHERE merchant_id = ${merchantId} FOR UPDATE`,
+          sql`SELECT available_balance, pending_balance, total_collection, total_charges FROM merchant_wallets WHERE merchant_id = ${merchantId} FOR UPDATE`,
         );
         const w = wRows.rows?.[0] as Record<string, any> | undefined;
-        const avail = num(w?.available_balance);
-        const pending = num(w?.pending_balance);
-        const holdBefore = num(w?.hold_balance);
-        const holdAfter = Math.max(0, Math.round((holdBefore - netInrAmount) * 100) / 100);
-        const totalPayoutAfter = Math.round((num(w?.total_payout) + inrAmount) * 100) / 100;
+        const availBefore = num(w?.available_balance);
+        const pendingBefore = num(w?.pending_balance);
+        const availAfter = Math.round((availBefore + netInrAmount) * 100) / 100;
+        const totalCollAfter = Math.round((num(w?.total_collection) + inrAmount) * 100) / 100;
         const totalChargesAfter = Math.round((num(w?.total_charges) + feeInr) * 100) / 100;
 
         await tx
           .update(merchantWalletsTable)
           .set({
-            holdBalance: fmt2(holdAfter),
-            totalPayout: fmt2(totalPayoutAfter),
+            availableBalance: fmt2(availAfter),
+            totalCollection: fmt2(totalCollAfter),
             totalCharges: fmt2(totalChargesAfter),
             updatedAt: new Date(),
           })
@@ -1186,16 +1417,16 @@ router.post("/admin/transactions/:id/approve", requireAdmin, async (req, res, ne
 
         await tx.insert(walletLedgerTable).values({
           merchantId,
-          txnType: "payout_success",
-          bucket: "hold",
-          amount: fmt2(-netInrAmount),
-          availableBefore: fmt2(avail),
-          availableAfter: fmt2(avail),
-          pendingBefore: fmt2(pending),
-          pendingAfter: fmt2(pending),
-          referenceType: "crypto_payout",
+          txnType: "manual_credit",
+          bucket: "available",
+          amount: fmt2(netInrAmount),
+          availableBefore: fmt2(availBefore),
+          availableAfter: fmt2(availAfter),
+          pendingBefore: fmt2(pendingBefore),
+          pendingAfter: fmt2(pendingBefore),
+          referenceType: "crypto_deposit",
           referenceId: id,
-          description: `Crypto payout completed ${refId} — ${fmt8(cryptoAmount)} ${symbol} (${network}) TX: ${finalHash.slice(0, 16)}…`,
+          description: `Crypto deposit credited ${refId} — ${fmt8(cryptoAmount)} ${symbol} (${network})`,
           createdBy: actor?.id ?? null,
         });
 
@@ -1204,6 +1435,7 @@ router.post("/admin/transactions/:id/approve", requireAdmin, async (req, res, ne
           .set({
             status: "completed",
             txHash: finalHash,
+            walletCredited: true,
             adminNotes: cleanNotes ?? raw.admin_notes,
             reviewedBy: actor?.id ?? null,
             reviewedAt: new Date(),
@@ -1215,101 +1447,22 @@ router.post("/admin/transactions/:id/approve", requireAdmin, async (req, res, ne
         await tx.insert(auditLogsTable).values({
           adminId: actor?.id ?? null,
           adminEmail: actor?.email ?? null,
-          action: "crypto_payout_approved",
+          action: "crypto_deposit_approved",
           targetType: "crypto_transaction",
           targetId: id,
-          details: JSON.stringify({ referenceId: refId, symbol, network, inrAmount, txHash: finalHash }),
+          details: JSON.stringify({ referenceId: refId, symbol, network, inrAmount, netInrAmount, txHash: finalHash }),
           ipAddress: req.ip ?? null,
         });
 
         return { statusCode: 200 as const, transaction: updated! };
-      }
-
-      // Deposit approval — credit merchant wallet atomically
-      if (raw.wallet_credited) {
-        return { statusCode: 409 as const, error: "Deposit has already been credited to merchant wallet" };
-      }
-      const finalHash = cleanHash || (typeof raw.tx_hash === "string" ? raw.tx_hash.trim() : "");
-      if (!isValidTxHash(finalHash)) {
-        return { statusCode: 400 as const, error: "Valid blockchain TXID is required to approve a crypto deposit" };
-      }
-      const [dupDepositTx] = await tx
-        .select({ id: cryptoTransactionsTable.id })
-        .from(cryptoTransactionsTable)
-        .where(
-          and(
-            eq(cryptoTransactionsTable.txHash, finalHash),
-            ne(cryptoTransactionsTable.id, id),
-            ne(cryptoTransactionsTable.status, "rejected"),
-          ),
-        )
-        .limit(1);
-      if (dupDepositTx) {
-        return { statusCode: 409 as const, error: "This blockchain TXID is already linked to another transaction" };
-      }
-
-      await tx.insert(merchantWalletsTable).values({ merchantId }).onConflictDoNothing();
-      const wRows = await tx.execute(
-        sql`SELECT available_balance, pending_balance, total_collection, total_charges FROM merchant_wallets WHERE merchant_id = ${merchantId} FOR UPDATE`,
-      );
-      const w = wRows.rows?.[0] as Record<string, any> | undefined;
-      const availBefore = num(w?.available_balance);
-      const pendingBefore = num(w?.pending_balance);
-      const availAfter = Math.round((availBefore + netInrAmount) * 100) / 100;
-      const totalCollAfter = Math.round((num(w?.total_collection) + inrAmount) * 100) / 100;
-      const totalChargesAfter = Math.round((num(w?.total_charges) + feeInr) * 100) / 100;
-
-      await tx
-        .update(merchantWalletsTable)
-        .set({
-          availableBalance: fmt2(availAfter),
-          totalCollection: fmt2(totalCollAfter),
-          totalCharges: fmt2(totalChargesAfter),
-          updatedAt: new Date(),
-        })
-        .where(eq(merchantWalletsTable.merchantId, merchantId));
-
-      await tx.insert(walletLedgerTable).values({
-        merchantId,
-        txnType: "manual_credit",
-        bucket: "available",
-        amount: fmt2(netInrAmount),
-        availableBefore: fmt2(availBefore),
-        availableAfter: fmt2(availAfter),
-        pendingBefore: fmt2(pendingBefore),
-        pendingAfter: fmt2(pendingBefore),
-        referenceType: "crypto_deposit",
-        referenceId: id,
-        description: `Crypto deposit credited ${refId} — ${fmt8(cryptoAmount)} ${symbol} (${network})`,
-        createdBy: actor?.id ?? null,
       });
-
-      const [updated] = await tx
-        .update(cryptoTransactionsTable)
-        .set({
-          status: "completed",
-          txHash: finalHash || raw.tx_hash,
-          walletCredited: true,
-          adminNotes: cleanNotes ?? raw.admin_notes,
-          reviewedBy: actor?.id ?? null,
-          reviewedAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .where(eq(cryptoTransactionsTable.id, id))
-        .returning();
-
-      await tx.insert(auditLogsTable).values({
-        adminId: actor?.id ?? null,
-        adminEmail: actor?.email ?? null,
-        action: "crypto_deposit_approved",
-        targetType: "crypto_transaction",
-        targetId: id,
-        details: JSON.stringify({ referenceId: refId, symbol, network, inrAmount, netInrAmount, txHash: finalHash || raw.tx_hash }),
-        ipAddress: req.ip ?? null,
-      });
-
-      return { statusCode: 200 as const, transaction: updated! };
-    });
+    } catch (err: any) {
+      if (err?.code === "23505") {
+        res.status(409).json({ error: "This blockchain TXID is already linked to another active transaction" });
+        return;
+      }
+      throw err;
+    }
 
     if ("error" in outcome) {
       res.status(outcome.statusCode).json({ error: outcome.error });
@@ -1323,7 +1476,7 @@ router.post("/admin/transactions/:id/approve", requireAdmin, async (req, res, ne
 });
 
 // POST /api/crypto/admin/transactions/:id/reject — reject deposit or refund payout atomically
-router.post("/admin/transactions/:id/reject", requireAdmin, async (req, res, next) => {
+router.post("/admin/transactions/:id/reject", ...requireCryptoAdmin, async (req, res, next) => {
   try {
     const actor = (req as any).user;
     const id = parseInt(req.params["id"] as string, 10);
@@ -1338,6 +1491,7 @@ router.post("/admin/transactions/:id/reject", requireAdmin, async (req, res, nex
       res.status(400).json({ error: "Rejection reason is required" });
       return;
     }
+    const actorPerms = actor?.isSuperAdmin ? null : await resolveUserPermissions(actor, res);
 
     const outcome = await db.transaction(async (tx) => {
       const locked = await tx.execute(
@@ -1346,11 +1500,15 @@ router.post("/admin/transactions/:id/reject", requireAdmin, async (req, res, nex
       const raw = locked.rows?.[0] as Record<string, any> | undefined;
       if (!raw) return { statusCode: 404 as const, error: "Crypto transaction not found" };
 
-      if (raw.status === "completed" || raw.status === "rejected") {
-        return { statusCode: 409 as const, error: `Transaction is already ${raw.status}` };
+      const direction = raw.direction as "deposit" | "payout";
+      const requiredPerm = direction === "payout" ? "admin_payouts" : "admin_transactions";
+      if (!actor?.isSuperAdmin && !checkPermission(actorPerms!, requiredPerm)) {
+        return { statusCode: 403 as const, error: `Permission denied: ${requiredPerm} required` };
       }
 
-      const direction = raw.direction as "deposit" | "payout";
+      if (raw.status === "completed" || raw.status === "rejected" || raw.status === "expired") {
+        return { statusCode: 409 as const, error: `Transaction is already ${raw.status}` };
+      }
       const merchantId = Number(raw.merchant_id);
       const netInrAmount = num(raw.net_inr_amount);
       const refId = String(raw.reference_id);

@@ -85,6 +85,12 @@ function statusBadge(status: CryptoTransaction["status"]) {
           Rejected
         </Badge>
       );
+    case "expired":
+      return (
+        <Badge className="bg-muted text-muted-foreground border-border">
+          Quote Expired
+        </Badge>
+      );
   }
 }
 
@@ -115,6 +121,7 @@ export default function MerchantCrypto() {
   const [payoutInputAmount, setPayoutInputAmount] = useState("");
   const [payoutAddress, setPayoutAddress] = useState("");
   const [payoutRemarks, setPayoutRemarks] = useState("");
+  const [payoutIdempotencyKey, setPayoutIdempotencyKey] = useState("");
 
   // Submit TXID modal from table row
   const [txSubmitTarget, setTxSubmitTarget] = useState<CryptoTransaction | null>(null);
@@ -258,13 +265,20 @@ export default function MerchantCrypto() {
     mutationFn: () => {
       if (!selectedPayoutAsset) throw new Error("Select a coin & network");
       const val = Number(payoutInputAmount);
+      const idempKey =
+        payoutIdempotencyKey ||
+        (typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `cpay-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
       return cryptoFetch<{ transaction: CryptoTransaction }>("/api/crypto/payouts", {
         method: "POST",
+        headers: { "Idempotency-Key": idempKey },
         body: JSON.stringify({
           assetId: selectedPayoutAsset.id,
           ...(payoutUnit === "inr" ? { inrAmount: val } : { cryptoAmount: val }),
           destinationAddress: payoutAddress.trim(),
           remarks: payoutRemarks.trim() || undefined,
+          idempotencyKey: idempKey,
         }),
       });
     },
@@ -274,6 +288,7 @@ export default function MerchantCrypto() {
       setPayoutInputAmount("");
       setPayoutAddress("");
       setPayoutRemarks("");
+      setPayoutIdempotencyKey("");
       invalidateAll();
     },
     onError: (err: Error) => toast.error(err.message),
@@ -376,6 +391,11 @@ export default function MerchantCrypto() {
               setPayoutInputAmount("");
               setPayoutAddress("");
               setPayoutRemarks("");
+              setPayoutIdempotencyKey(
+                typeof crypto !== "undefined" && "randomUUID" in crypto
+                  ? crypto.randomUUID()
+                  : `cpay-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+              );
               if (payoutAssets[0]) setPayoutAssetId(String(payoutAssets[0].id));
               setPayoutOpen(true);
             }}
@@ -490,6 +510,7 @@ export default function MerchantCrypto() {
                 <SelectItem value="submitted">Verifying TXID</SelectItem>
                 <SelectItem value="completed">Completed</SelectItem>
                 <SelectItem value="rejected">Rejected</SelectItem>
+                <SelectItem value="expired">Expired</SelectItem>
               </SelectContent>
             </Select>
             <Select
@@ -747,6 +768,11 @@ export default function MerchantCrypto() {
                   <div className="text-[11px] text-emerald-400">
                     Net INR wallet credit on verification: <strong>{formatInr(activeDepositOrder.netInrAmount)}</strong>
                   </div>
+                  {activeDepositOrder.expiresAt && (
+                    <div className="text-[11px] text-amber-400">
+                      Rate locked until: {format(new Date(activeDepositOrder.expiresAt), "dd MMM yyyy, HH:mm")}
+                    </div>
+                  )}
                 </div>
               </div>
 

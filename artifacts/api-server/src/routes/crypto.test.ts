@@ -5,6 +5,7 @@ import {
   generateCryptoReference,
   isValidTxHash,
   isValidWalletAddress,
+  normalizeTxHash,
 } from "./crypto";
 
 describe("crypto payments helpers", () => {
@@ -53,14 +54,20 @@ describe("crypto payments helpers", () => {
     assert.equal(isValidWalletAddress("0x742d35Cc6634C0532925a3b844Bc454e4438f44e", "BEP-20"), true);
     assert.equal(isValidWalletAddress("0xinvalid", "ERC-20"), false);
 
-    // Bitcoin
+    // Bitcoin (lowercase Bech32, uppercase Bech32, legacy; reject mixed-case Bech32)
     assert.equal(isValidWalletAddress("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq", "Bitcoin"), true);
+    assert.equal(isValidWalletAddress("BC1QAR0SRRR7XFKVY5L643LYDNW9RE59GTZZWF5MDQ", "Bitcoin"), true);
+    assert.equal(isValidWalletAddress("Bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq", "Bitcoin"), false);
     assert.equal(isValidWalletAddress("1BoatSLRHtKNngkdXEeobR76b53LETtpyT", "Bitcoin"), true);
     assert.equal(isValidWalletAddress("not-a-btc-address", "Bitcoin"), false);
   });
 
-  it("validates blockchain TXIDs and generates distinct prefixed references", () => {
+  it("validates & canonicalizes blockchain TXIDs and generates distinct prefixed references", () => {
     assert.equal(isValidTxHash("a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"), true);
+    assert.equal(
+      normalizeTxHash("  0xAbCdEf1234567890ABCDEF1234567890  "),
+      "0xabcdef1234567890abcdef1234567890",
+    );
     assert.equal(isValidTxHash("short"), false);
     assert.equal(isValidTxHash("invalid hash with spaces 1234567890"), false);
 

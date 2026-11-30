@@ -43,7 +43,8 @@ export interface CryptoTransaction {
   txHash: string | null;
   provider: string;
   providerOrderId: string | null;
-  status: "pending" | "submitted" | "completed" | "rejected";
+  status: "pending" | "submitted" | "completed" | "rejected" | "expired";
+  expiresAt: string | null;
   remarks: string | null;
   adminNotes: string | null;
   reviewedBy: number | null;
@@ -124,11 +125,10 @@ export function formatInr(amount: number): string {
 export function formatCryptoAmount(amount: number, symbol: string): string {
   if (!Number.isFinite(amount)) return `0 ${symbol}`;
   const isStable = symbol === "USDT" || symbol === "USDC";
-  const maxFrac = isStable ? 4 : 8;
   const minFrac = isStable ? 2 : 4;
   return `${amount.toLocaleString("en-US", {
     minimumFractionDigits: minFrac,
-    maximumFractionDigits: maxFrac,
+    maximumFractionDigits: 8,
   })} ${symbol}`;
 }
 

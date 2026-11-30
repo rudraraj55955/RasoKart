@@ -43,6 +43,7 @@ export const cryptoAssetsTable = pgTable(
 
 export const cryptoProviderSettingsTable = pgTable("crypto_provider_settings", {
   id: serial("id").primaryKey(),
+  singletonKey: text("singleton_key").notNull().default("default").unique(),
   mode: text("mode").notNull().default("hybrid"),
   provider: text("provider").notNull().default("direct_wallet"),
   environment: text("environment").notNull().default("sandbox"),
@@ -61,6 +62,7 @@ export const cryptoTransactionsTable = pgTable(
   {
     id: serial("id").primaryKey(),
     referenceId: text("reference_id").notNull().unique(),
+    idempotencyKey: text("idempotency_key"),
     merchantId: integer("merchant_id").notNull().references(() => merchantsTable.id, { onDelete: "cascade" }),
     direction: text("direction").notNull(), // deposit | payout
     assetId: integer("asset_id").references(() => cryptoAssetsTable.id, { onDelete: "set null" }),
@@ -77,6 +79,7 @@ export const cryptoTransactionsTable = pgTable(
     provider: text("provider").notNull().default("direct_wallet"),
     providerOrderId: text("provider_order_id"),
     status: text("status").notNull().default("pending"), // pending | submitted | completed | rejected | expired
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
     remarks: text("remarks"),
     adminNotes: text("admin_notes"),
     reviewedBy: integer("reviewed_by"),
