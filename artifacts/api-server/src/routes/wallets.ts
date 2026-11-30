@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db, merchantWalletsTable, walletLedgerTable, walletHoldsTable, walletChargesTable, merchantsTable, auditLogsTable } from "@workspace/db";
-import { eq, and, desc, count, ilike, or, sql, lt, ne } from "drizzle-orm";
+import { eq, and, desc, count, ilike, or, sql, lt, ne, inArray } from "drizzle-orm";
 import { requireAuth, requireAdmin } from "../middlewares/auth";
 
 const router = Router();
@@ -162,7 +162,14 @@ router.get("/me/ledger", async (req, res, next) => {
     const mid = user.merchantId;
 
     const conditions = [eq(walletLedgerTable.merchantId, mid)];
-    if (txnType && txnType !== "all") conditions.push(eq(walletLedgerTable.txnType, txnType));
+    if (txnType && txnType !== "all") {
+      if (txnType.includes(",")) {
+        const types = txnType.split(",").map(t => t.trim()).filter(Boolean);
+        if (types.length > 0) conditions.push(inArray(walletLedgerTable.txnType, types));
+      } else {
+        conditions.push(eq(walletLedgerTable.txnType, txnType));
+      }
+    }
 
     const where = and(...conditions);
     const [[{ total }], rows] = await Promise.all([

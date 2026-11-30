@@ -687,7 +687,7 @@ export default function MerchantDashboard() {
                 <Link href="/merchant/payouts" className="block rounded-lg p-2 -m-2 hover:bg-background/50 transition-colors cursor-pointer">
                   <UsageRow label="Payouts" used={usage.payout.used} limit={usage.payout.limit} />
                 </Link>
-                <Link href="/merchant/transactions" className="block rounded-lg p-2 -m-2 hover:bg-background/50 transition-colors cursor-pointer">
+                <Link href={MERCHANT_KPI_ROUTES.todayDeposits()} className="block rounded-lg p-2 -m-2 hover:bg-background/50 transition-colors cursor-pointer">
                   <UsageRow label="Transactions Today" used={usage.dailyTransaction.used} limit={usage.dailyTransaction.limit} />
                 </Link>
               </div>

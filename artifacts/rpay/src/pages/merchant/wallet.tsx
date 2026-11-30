@@ -48,17 +48,22 @@ type LedgerEntry = {
   createdAt: string;
 };
 
+const PAYOUT_LEDGER_TYPES = "payout_success,payout_success_correction,withdrawal_debit";
+
 const TXN_META: Record<string, { label: string; icon: React.ComponentType<{ className?: string }>; color: string }> = {
-  pending_credit:      { label: "Payment Received",  icon: TrendingUp,    color: "text-emerald-400" },
-  settlement_transfer: { label: "Settlement",         icon: ArrowDownLeft, color: "text-sky-400" },
-  withdrawal_debit:    { label: "Payout",              icon: ArrowUpRight,  color: "text-rose-400" },
-  reversal:            { label: "Reversal",           icon: RotateCcw,     color: "text-amber-400" },
-  hold_created:        { label: "Hold Applied",       icon: Lock,          color: "text-orange-400" },
-  hold_released:       { label: "Hold Released",      icon: Lock,          color: "text-teal-400" },
-  charge:              { label: "Charge",             icon: TrendingDown,  color: "text-rose-400" },
-  refund:              { label: "Refund",             icon: RotateCcw,     color: "text-sky-400" },
-  manual_credit:       { label: "Credit",             icon: TrendingUp,    color: "text-emerald-400" },
-  manual_debit:        { label: "Debit",              icon: TrendingDown,  color: "text-rose-400" },
+  pending_credit:            { label: "Payment Received",  icon: TrendingUp,    color: "text-emerald-400" },
+  settlement_transfer:       { label: "Settlement",         icon: ArrowDownLeft, color: "text-sky-400" },
+  [PAYOUT_LEDGER_TYPES]:     { label: "All Payouts",        icon: ArrowUpRight,  color: "text-rose-400" },
+  payout_success:            { label: "Payout Completed",   icon: ArrowUpRight,  color: "text-rose-400" },
+  payout_success_correction: { label: "Payout Correction",  icon: ArrowUpRight,  color: "text-rose-400" },
+  withdrawal_debit:          { label: "Payout Debit",       icon: ArrowUpRight,  color: "text-rose-400" },
+  reversal:                  { label: "Reversal",           icon: RotateCcw,     color: "text-amber-400" },
+  hold_created:              { label: "Hold Applied",       icon: Lock,          color: "text-orange-400" },
+  hold_released:             { label: "Hold Released",      icon: Lock,          color: "text-teal-400" },
+  charge:                    { label: "Charge",             icon: TrendingDown,  color: "text-rose-400" },
+  refund:                    { label: "Refund",             icon: RotateCcw,     color: "text-sky-400" },
+  manual_credit:             { label: "Credit",             icon: TrendingUp,    color: "text-emerald-400" },
+  manual_debit:              { label: "Debit",              icon: TrendingDown,  color: "text-rose-400" },
 };
 
 function buildCsv(rows: LedgerEntry[]): string {
@@ -104,12 +109,12 @@ export default function MerchantWallet() {
     { label: "Pending Balance",    value: wallet?.pendingBalance    ?? 0, icon: TrendingUp,    color: "text-amber-400",   desc: "Awaiting settlement",  filterType: "pending_credit" },
     { label: "On Hold",            value: wallet?.holdBalance       ?? 0, icon: Lock,          color: "text-orange-400",  desc: "Temporarily locked",   filterType: "hold_created" },
     { label: "Settlement Balance", value: wallet?.settlementBalance ?? 0, icon: ArrowDownLeft, color: "text-sky-400",     desc: "In settlement process",filterType: "settlement_transfer" },
-    { label: "Payout Balance",     value: wallet?.payoutBalance     ?? 0, icon: ArrowUpRight,  color: "text-violet-400",  desc: "Being disbursed",      filterType: "withdrawal_debit" },
+    { label: "Payout Balance",     value: wallet?.payoutBalance     ?? 0, icon: ArrowUpRight,  color: "text-violet-400",  desc: "Being disbursed",      filterType: PAYOUT_LEDGER_TYPES },
   ];
 
   const statCards = [
     { label: "Total Collection",  value: wallet?.totalCollection ?? 0, icon: TrendingUp,   color: "text-emerald-300", filterType: "pending_credit" },
-    { label: "Total Payout",      value: wallet?.totalPayout     ?? 0, icon: TrendingDown, color: "text-rose-300",    filterType: "withdrawal_debit" },
+    { label: "Total Payout",      value: wallet?.totalPayout     ?? 0, icon: TrendingDown, color: "text-rose-300",    filterType: PAYOUT_LEDGER_TYPES },
     { label: "Total Charges",     value: wallet?.totalCharges    ?? 0, icon: Landmark,     color: "text-orange-300",  filterType: "charge" },
     { label: "Total Refunds",     value: wallet?.totalRefunds    ?? 0, icon: RotateCcw,    color: "text-sky-300",     filterType: "refund" },
     { label: "Total Reversals",   value: wallet?.totalReversals  ?? 0, icon: RotateCcw,    color: "text-violet-300",  filterType: "reversal" },

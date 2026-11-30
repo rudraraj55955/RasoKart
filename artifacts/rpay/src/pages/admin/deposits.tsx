@@ -569,10 +569,10 @@ export default function AdminDeposits() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <button
           type="button"
-          onClick={() => { setStatus("all"); setPage(1); }}
+          onClick={() => { setSmartFilter(null); setStatus("all"); setPage(1); }}
           className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xl"
         >
-          <Card className={`cursor-pointer bg-card/50 transition-all hover:border-primary/60 hover:bg-card/90 ${status === "all" ? "ring-2 ring-primary/60 border-primary/70" : "border-border/50"}`}>
+          <Card className={`cursor-pointer bg-card/50 transition-all hover:border-primary/60 hover:bg-card/90 ${!activeStatus ? "ring-2 ring-primary/60 border-primary/70" : "border-border/50"}`}>
             <CardContent className="pt-4 pb-4">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
@@ -588,10 +588,10 @@ export default function AdminDeposits() {
         </button>
         <button
           type="button"
-          onClick={() => { setStatus(status === "pending" ? "all" : "pending"); setPage(1); }}
+          onClick={() => { setSmartFilter(null); setStatus(activeStatus === "pending" ? "all" : "pending"); setPage(1); }}
           className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-xl"
         >
-          <Card className={`cursor-pointer bg-card/50 transition-all hover:border-amber-400/60 hover:bg-card/90 ${status === "pending" ? "ring-2 ring-amber-400/60 border-amber-400/70" : "border-border/50"}`}>
+          <Card className={`cursor-pointer bg-card/50 transition-all hover:border-amber-400/60 hover:bg-card/90 ${activeStatus === "pending" ? "ring-2 ring-amber-400/60 border-amber-400/70" : "border-border/50"}`}>
             <CardContent className="pt-4 pb-4">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-lg bg-amber-500/10 flex items-center justify-center">
@@ -607,10 +607,10 @@ export default function AdminDeposits() {
         </button>
         <button
           type="button"
-          onClick={() => { setStatus(status === "success" ? "all" : "success"); setPage(1); }}
+          onClick={() => { setSmartFilter(null); setStatus(activeStatus === "success" ? "all" : "success"); setPage(1); }}
           className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-xl"
         >
-          <Card className={`cursor-pointer bg-card/50 transition-all hover:border-emerald-400/60 hover:bg-card/90 ${status === "success" ? "ring-2 ring-emerald-400/60 border-emerald-400/70" : "border-border/50"}`}>
+          <Card className={`cursor-pointer bg-card/50 transition-all hover:border-emerald-400/60 hover:bg-card/90 ${activeStatus === "success" ? "ring-2 ring-emerald-400/60 border-emerald-400/70" : "border-border/50"}`}>
             <CardContent className="pt-4 pb-4">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-lg bg-emerald-500/10 flex items-center justify-center">
@@ -626,10 +626,10 @@ export default function AdminDeposits() {
         </button>
         <button
           type="button"
-          onClick={() => { setStatus(status === "failed" ? "all" : "failed"); setPage(1); }}
+          onClick={() => { setSmartFilter(null); setStatus(activeStatus === "failed" ? "all" : "failed"); setPage(1); }}
           className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 rounded-xl"
         >
-          <Card className={`cursor-pointer bg-card/50 transition-all hover:border-rose-400/60 hover:bg-card/90 ${status === "failed" ? "ring-2 ring-rose-400/60 border-rose-400/70" : "border-border/50"}`}>
+          <Card className={`cursor-pointer bg-card/50 transition-all hover:border-rose-400/60 hover:bg-card/90 ${activeStatus === "failed" ? "ring-2 ring-rose-400/60 border-rose-400/70" : "border-border/50"}`}>
             <CardContent className="pt-4 pb-4">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-lg bg-rose-500/10 flex items-center justify-center">

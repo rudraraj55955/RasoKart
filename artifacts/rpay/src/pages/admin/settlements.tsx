@@ -582,65 +582,116 @@ export default function AdminSettlements() {
 
       {/* Stats bar — clickable to filter */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-        {[
-          {
-            label: "Pending Total",
-            value: `₹${(stats?.pendingTotal ?? 0).toLocaleString()}`,
-            icon: Clock,
-            color: "text-amber-500",
-            bg: "bg-amber-500/10",
-            filter: "pending",
-          },
-          {
-            label: "Paid MTD",
-            value: `₹${(stats?.paidMTD ?? 0).toLocaleString()}`,
-            icon: DollarSign,
-            color: "text-teal-400",
-            bg: "bg-teal-500/10",
-            filter: "approved",
-          },
-          {
-            label: "Pending",
-            value: `${stats?.counts?.pending ?? 0}`,
-            icon: TrendingUp,
-            color: "text-amber-400",
-            bg: "bg-amber-500/10",
-            filter: "pending",
-          },
-          {
-            label: "Processing",
-            value: `${stats?.counts?.processing ?? 0}`,
-            icon: CheckCircle2,
-            color: "text-blue-400",
-            bg: "bg-blue-500/10",
-            filter: "processing",
-          },
-          {
-            label: "Approved",
-            value: `${stats?.counts?.approved ?? 0}`,
-            icon: CheckCircle2,
-            color: "text-green-400",
-            bg: "bg-green-500/10",
-            filter: "approved",
-          },
-          {
-            label: "Rejected",
-            value: `${stats?.counts?.rejected ?? 0}`,
-            icon: TrendingUp,
-            color: "text-rose-400",
-            bg: "bg-rose-500/10",
-            filter: "rejected",
-          },
-        ].map(card => {
-          const isActive = status === card.filter;
-          return (
+        {(() => {
+          const now = new Date();
+          const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+          const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+          const isPaidMtdActive = status === "paid" && dateFrom === monthStart && dateTo === todayIso;
+          return [
+            {
+              label: "Pending Total",
+              value: `₹${(stats?.pendingTotal ?? 0).toLocaleString()}`,
+              icon: Clock,
+              color: "text-amber-500",
+              bg: "bg-amber-500/10",
+              isActive: status === "pending" && !dateFrom && !dateTo,
+              onClick: () => {
+                setSmartFilter(null);
+                setDateFrom("");
+                setDateTo("");
+                setStatus(status === "pending" ? "all" : "pending");
+                setPage(1);
+              },
+            },
+            {
+              label: "Paid MTD",
+              value: `₹${(stats?.paidMTD ?? 0).toLocaleString()}`,
+              icon: DollarSign,
+              color: "text-teal-400",
+              bg: "bg-teal-500/10",
+              isActive: isPaidMtdActive,
+              onClick: () => {
+                setSmartFilter(null);
+                if (isPaidMtdActive) {
+                  setStatus("all");
+                  setDateFrom("");
+                  setDateTo("");
+                } else {
+                  setStatus("paid");
+                  setDateFrom(monthStart);
+                  setDateTo(todayIso);
+                }
+                setPage(1);
+              },
+            },
+            {
+              label: "Pending",
+              value: `${stats?.counts?.pending ?? 0}`,
+              icon: TrendingUp,
+              color: "text-amber-400",
+              bg: "bg-amber-500/10",
+              isActive: status === "pending",
+              onClick: () => {
+                setSmartFilter(null);
+                setDateFrom("");
+                setDateTo("");
+                setStatus(status === "pending" ? "all" : "pending");
+                setPage(1);
+              },
+            },
+            {
+              label: "Processing",
+              value: `${stats?.counts?.processing ?? 0}`,
+              icon: CheckCircle2,
+              color: "text-blue-400",
+              bg: "bg-blue-500/10",
+              isActive: status === "processing",
+              onClick: () => {
+                setSmartFilter(null);
+                setDateFrom("");
+                setDateTo("");
+                setStatus(status === "processing" ? "all" : "processing");
+                setPage(1);
+              },
+            },
+            {
+              label: "Approved",
+              value: `${stats?.counts?.approved ?? 0}`,
+              icon: CheckCircle2,
+              color: "text-green-400",
+              bg: "bg-green-500/10",
+              isActive: status === "approved",
+              onClick: () => {
+                setSmartFilter(null);
+                setDateFrom("");
+                setDateTo("");
+                setStatus(status === "approved" ? "all" : "approved");
+                setPage(1);
+              },
+            },
+            {
+              label: "Rejected",
+              value: `${stats?.counts?.rejected ?? 0}`,
+              icon: TrendingUp,
+              color: "text-rose-400",
+              bg: "bg-rose-500/10",
+              isActive: status === "rejected",
+              onClick: () => {
+                setSmartFilter(null);
+                setDateFrom("");
+                setDateTo("");
+                setStatus(status === "rejected" ? "all" : "rejected");
+                setPage(1);
+              },
+            },
+          ].map(card => (
             <button
               key={card.label}
               type="button"
-              onClick={() => { setSmartFilter(null); setStatus(isActive ? "all" : card.filter); setPage(1); }}
+              onClick={card.onClick}
               className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xl"
             >
-              <Card className={`cursor-pointer transition-all hover:border-primary/60 hover:bg-card/90 ${isActive ? "ring-2 ring-primary/60 border-primary/70" : ""}`}>
+              <Card className={`cursor-pointer transition-all hover:border-primary/60 hover:bg-card/90 ${card.isActive ? "ring-2 ring-primary/60 border-primary/70" : ""}`}>
                 <CardContent className="p-4 flex items-start gap-3">
                   <div className={`p-2 rounded-lg ${card.bg}`}>
                     <card.icon className={`w-4 h-4 ${card.color}`} />
@@ -652,8 +703,8 @@ export default function AdminSettlements() {
                 </CardContent>
               </Card>
             </button>
-          );
-        })}
+          ));
+        })()}
       </div>
 
       {/* Smart Search Bar */}

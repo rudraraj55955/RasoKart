@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Link } from "wouter";
 import {
   useListVirtualAccounts,
   useCreateVirtualAccount,
@@ -294,7 +293,11 @@ export default function MerchantVirtualAccounts() {
             </CardContent>
           </Card>
         </button>
-        <Link href="/merchant/wallet" className="block w-full">
+        <button
+          type="button"
+          onClick={() => { setStatus("all"); localStorage.setItem("rasokart_last_status_va", "all"); setPage(1); }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 rounded-xl"
+        >
           <Card className="cursor-pointer transition-all hover:border-blue-400/60 hover:bg-card/90">
             <CardContent className="pt-5 pb-4">
               <div className="flex items-center justify-between">
@@ -308,7 +311,7 @@ export default function MerchantVirtualAccounts() {
               </div>
             </CardContent>
           </Card>
-        </Link>
+        </button>
       </div>
 
       {/* Table */}

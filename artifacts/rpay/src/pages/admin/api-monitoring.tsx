@@ -71,7 +71,7 @@ export default function AdminApiMonitoring() {
               sub="All-time, live merchants only"
               icon={<Activity className="w-5 h-5 text-primary" />}
               accent="bg-primary/10"
-              href="/admin/callbacks"
+              href="/admin/callbacks?liveOnly=true"
             />
             <StatCard
               title="Successful Deliveries"
@@ -79,7 +79,7 @@ export default function AdminApiMonitoring() {
               sub={`${data.successRate}% success rate`}
               icon={<CheckCircle2 className="w-5 h-5 text-emerald-500" />}
               accent="bg-emerald-500/10"
-              href="/admin/callbacks?status=success"
+              href="/admin/callbacks?status=success&liveOnly=true"
             />
             <StatCard
               title="Failed Deliveries"
@@ -87,7 +87,7 @@ export default function AdminApiMonitoring() {
               sub={`${(100 - data.successRate).toFixed(1)}% failure rate`}
               icon={<XCircle className="w-5 h-5 text-rose-500" />}
               accent="bg-rose-500/10"
-              href="/admin/callbacks?status=failed"
+              href="/admin/callbacks?status=failed&liveOnly=true"
             />
             <StatCard
               title="Total API Keys"
