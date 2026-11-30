@@ -201,28 +201,43 @@ export default function MerchantPaymentLinks() {
         </Button>
       </div>
 
-      {/* Stats */}
+      {/* Stats — clickable to filter */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         {[
-          { label: "Total Links", value: data?.total ?? 0, color: "text-primary", bg: "bg-primary/10", icon: Link2 },
-          { label: "Active", value: activeCount, color: "text-emerald-400", bg: "bg-emerald-500/10", icon: Link2 },
-          { label: "Inactive", value: inactiveCount, color: "text-amber-400", bg: "bg-amber-500/10", icon: Link2 },
-          { label: "Total Payments", value: totalPayments, color: "text-violet-400", bg: "bg-violet-500/10", icon: Hash },
-        ].map(stat => (
-          <Card key={stat.label}>
-            <CardContent className="pt-5 pb-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs text-muted-foreground uppercase tracking-wide">{stat.label}</p>
-                  <p className={`text-2xl font-bold mt-1 ${stat.color}`}>{stat.value}</p>
-                </div>
-                <div className={`w-10 h-10 ${stat.bg} rounded-lg flex items-center justify-center`}>
-                  <stat.icon className={`w-5 h-5 ${stat.color}`} />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+          { label: "Total Links", value: data?.total ?? 0, filter: "all", color: "text-primary", bg: "bg-primary/10", icon: Link2 },
+          { label: "Active", value: activeCount, filter: "active", color: "text-emerald-400", bg: "bg-emerald-500/10", icon: Link2 },
+          { label: "Inactive", value: inactiveCount, filter: "inactive", color: "text-amber-400", bg: "bg-amber-500/10", icon: Link2 },
+          { label: "Total Payments", value: totalPayments, filter: "all", color: "text-violet-400", bg: "bg-violet-500/10", icon: Hash },
+        ].map(stat => {
+          const isActive = status === stat.filter && stat.label !== "Total Payments";
+          return (
+            <button
+              key={stat.label}
+              type="button"
+              onClick={() => {
+                const next = isActive && stat.filter !== "all" ? "all" : stat.filter;
+                setStatus(next);
+                localStorage.setItem("rasokart_last_status_payment_links", next);
+                setPage(1);
+              }}
+              className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xl"
+            >
+              <Card className={`cursor-pointer transition-all hover:border-primary/60 hover:bg-card/90 ${isActive ? "ring-2 ring-primary/60 border-primary/70" : ""}`}>
+                <CardContent className="pt-5 pb-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-xs text-muted-foreground uppercase tracking-wide">{stat.label}</p>
+                      <p className={`text-2xl font-bold mt-1 tabular-nums ${stat.color}`}>{stat.value}</p>
+                    </div>
+                    <div className={`w-10 h-10 ${stat.bg} rounded-lg flex items-center justify-center`}>
+                      <stat.icon className={`w-5 h-5 ${stat.color}`} />
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </button>
+          );
+        })}
       </div>
 
       {/* Table */}

@@ -1,19 +1,23 @@
 import { useGetApiMonitoringStats } from "@workspace/api-client-react";
+import { Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Activity, CheckCircle2, XCircle, Key, TrendingUp, AlertTriangle } from "lucide-react";
+import { Activity, CheckCircle2, XCircle, Key, TrendingUp, AlertTriangle, ChevronRight } from "lucide-react";
 import { format } from "date-fns";
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, Legend } from "recharts";
 
-function StatCard({ title, value, sub, icon, accent }: { title: string; value: string | number; sub?: string; icon: React.ReactNode; accent?: string }) {
-  return (
-    <Card className="border-border/50 bg-card/50">
+function StatCard({ title, value, sub, icon, accent, href }: { title: string; value: string | number; sub?: string; icon: React.ReactNode; accent?: string; href?: string }) {
+  const card = (
+    <Card className={`border-border/50 bg-card/50 transition-all ${href ? "group cursor-pointer hover:border-primary/60 hover:bg-card/90" : ""}`}>
       <CardContent className="pt-5 pb-5">
         <div className="flex items-start justify-between">
           <div>
-            <p className="text-xs text-muted-foreground mb-1">{title}</p>
-            <p className="text-2xl font-bold tracking-tight">{value}</p>
+            <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1">
+              {title}
+              {href && <ChevronRight className="w-3 h-3 opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />}
+            </p>
+            <p className="text-2xl font-bold tracking-tight tabular-nums">{value}</p>
             {sub && <p className="text-xs text-muted-foreground mt-1">{sub}</p>}
           </div>
           <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${accent ?? "bg-primary/10"}`}>
@@ -23,6 +27,7 @@ function StatCard({ title, value, sub, icon, accent }: { title: string; value: s
       </CardContent>
     </Card>
   );
+  return href ? <Link href={href} className="block w-full">{card}</Link> : card;
 }
 
 export default function AdminApiMonitoring() {
@@ -66,6 +71,7 @@ export default function AdminApiMonitoring() {
               sub="All-time, live merchants only"
               icon={<Activity className="w-5 h-5 text-primary" />}
               accent="bg-primary/10"
+              href="/admin/callbacks"
             />
             <StatCard
               title="Successful Deliveries"
@@ -73,6 +79,7 @@ export default function AdminApiMonitoring() {
               sub={`${data.successRate}% success rate`}
               icon={<CheckCircle2 className="w-5 h-5 text-emerald-500" />}
               accent="bg-emerald-500/10"
+              href="/admin/callbacks?status=success"
             />
             <StatCard
               title="Failed Deliveries"
@@ -80,12 +87,14 @@ export default function AdminApiMonitoring() {
               sub={`${(100 - data.successRate).toFixed(1)}% failure rate`}
               icon={<XCircle className="w-5 h-5 text-rose-500" />}
               accent="bg-rose-500/10"
+              href="/admin/callbacks?status=failed"
             />
             <StatCard
               title="Total API Keys"
               value={data.totalApiKeys}
               icon={<Key className="w-5 h-5 text-amber-500" />}
               accent="bg-amber-500/10"
+              href="/admin/merchants"
             />
             <StatCard
               title="Active API Keys"
@@ -93,22 +102,28 @@ export default function AdminApiMonitoring() {
               sub={`${data.totalApiKeys - data.activeApiKeys} inactive`}
               icon={<TrendingUp className="w-5 h-5 text-primary" />}
               accent="bg-primary/10"
+              href="/admin/merchants?status=approved"
             />
-            <Card className="border-border/50 bg-card/50">
-              <CardContent className="pt-5 pb-5">
-                <p className="text-xs text-muted-foreground mb-3">Delivery Success Rate</p>
-                <div className="w-full bg-muted/30 rounded-full h-3">
-                  <div
-                    className="h-3 rounded-full bg-gradient-to-r from-emerald-500 to-emerald-400 transition-all"
-                    style={{ width: `${data.successRate}%` }}
-                  />
-                </div>
-                <div className="flex justify-between mt-1">
-                  <span className="text-xs text-emerald-400">{data.successRate}%</span>
-                  <span className="text-xs text-rose-400">{(100 - data.successRate).toFixed(1)}%</span>
-                </div>
-              </CardContent>
-            </Card>
+            <Link href="/admin/webhook-logs" className="block w-full">
+              <Card className="group border-border/50 bg-card/50 cursor-pointer hover:border-primary/60 hover:bg-card/90 transition-all h-full">
+                <CardContent className="pt-5 pb-5">
+                  <p className="text-xs text-muted-foreground mb-3 flex items-center justify-between">
+                    <span>Delivery Success Rate</span>
+                    <ChevronRight className="w-3.5 h-3.5 opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                  </p>
+                  <div className="w-full bg-muted/30 rounded-full h-3">
+                    <div
+                      className="h-3 rounded-full bg-gradient-to-r from-emerald-500 to-emerald-400 transition-all"
+                      style={{ width: `${data.successRate}%` }}
+                    />
+                  </div>
+                  <div className="flex justify-between mt-1">
+                    <span className="text-xs text-emerald-400">{data.successRate}%</span>
+                    <span className="text-xs text-rose-400">{(100 - data.successRate).toFixed(1)}%</span>
+                  </div>
+                </CardContent>
+              </Card>
+            </Link>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

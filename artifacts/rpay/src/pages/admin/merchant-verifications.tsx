@@ -93,10 +93,14 @@ function StatCard({
   label,
   value,
   variant = "default",
+  active = false,
+  onClick,
 }: {
   label: string;
   value: number;
   variant?: "default" | "pending" | "review" | "approved" | "rejected" | "info" | "suspended";
+  active?: boolean;
+  onClick?: () => void;
 }) {
   const styles: Record<string, string> = {
     default: "text-foreground",
@@ -107,14 +111,22 @@ function StatCard({
     info: "text-orange-400",
     suspended: "text-red-400",
   };
-  return (
-    <Card>
+  const card = (
+    <Card className={`transition-all ${onClick ? "cursor-pointer hover:border-primary/60 hover:bg-card/90" : ""} ${active ? "ring-2 ring-primary/60 border-primary/70" : ""}`}>
       <CardContent className="pt-4 pb-4">
         <p className="text-xs text-muted-foreground">{label}</p>
-        <p className={`text-2xl font-bold mt-0.5 ${styles[variant]}`}>{value}</p>
+        <p className={`text-2xl font-bold mt-0.5 tabular-nums ${styles[variant]}`}>{value}</p>
       </CardContent>
     </Card>
   );
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xl">
+        {card}
+      </button>
+    );
+  }
+  return card;
 }
 
 function DetailField({ label, value, mono = false }: { label: string; value?: string | null; mono?: boolean }) {
@@ -463,15 +475,15 @@ export default function AdminMerchantVerifications() {
         <p className="text-muted-foreground mt-1">Review and approve merchant KYC applications.</p>
       </div>
 
-      {/* Stats */}
+      {/* Stats — clickable to filter */}
       {stats && (
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
-          <StatCard label="Total" value={stats.total} />
-          <StatCard label="Pending" value={stats.pending} variant="pending" />
-          <StatCard label="Under Review" value={stats.under_review} variant="review" />
-          <StatCard label="Approved" value={stats.approved} variant="approved" />
-          <StatCard label="Rejected" value={stats.rejected} variant="rejected" />
-          <StatCard label="Needs Info" value={stats.needs_info} variant="info" />
+          <StatCard label="Total" value={stats.total} active={status === "all"} onClick={() => handleStatusChange("all")} />
+          <StatCard label="Pending" value={stats.pending} variant="pending" active={status === "pending"} onClick={() => handleStatusChange(status === "pending" ? "all" : "pending")} />
+          <StatCard label="Under Review" value={stats.under_review} variant="review" active={status === "under_review"} onClick={() => handleStatusChange(status === "under_review" ? "all" : "under_review")} />
+          <StatCard label="Approved" value={stats.approved} variant="approved" active={status === "approved"} onClick={() => handleStatusChange(status === "approved" ? "all" : "approved")} />
+          <StatCard label="Rejected" value={stats.rejected} variant="rejected" active={status === "rejected"} onClick={() => handleStatusChange(status === "rejected" ? "all" : "rejected")} />
+          <StatCard label="Needs Info" value={stats.needs_info} variant="info" active={status === "needs_info"} onClick={() => handleStatusChange(status === "needs_info" ? "all" : "needs_info")} />
         </div>
       )}
 

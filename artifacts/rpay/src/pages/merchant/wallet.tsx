@@ -100,20 +100,25 @@ export default function MerchantWallet() {
   }
 
   const primaryCards = [
-    { label: "Available Balance",  value: wallet?.availableBalance  ?? 0, icon: Wallet,      color: "text-emerald-400", desc: "Ready for payout" },
-    { label: "Pending Balance",    value: wallet?.pendingBalance    ?? 0, icon: TrendingUp,  color: "text-amber-400",  desc: "Awaiting settlement" },
-    { label: "On Hold",            value: wallet?.holdBalance       ?? 0, icon: Lock,        color: "text-orange-400", desc: "Temporarily locked" },
-    { label: "Settlement Balance", value: wallet?.settlementBalance ?? 0, icon: ArrowDownLeft, color: "text-sky-400", desc: "In settlement process" },
-    { label: "Payout Balance",     value: wallet?.payoutBalance     ?? 0, icon: ArrowUpRight, color: "text-violet-400", desc: "Being disbursed" },
+    { label: "Available Balance",  value: wallet?.availableBalance  ?? 0, icon: Wallet,        color: "text-emerald-400", desc: "Ready for payout",     filterType: "all" },
+    { label: "Pending Balance",    value: wallet?.pendingBalance    ?? 0, icon: TrendingUp,    color: "text-amber-400",   desc: "Awaiting settlement",  filterType: "pending_credit" },
+    { label: "On Hold",            value: wallet?.holdBalance       ?? 0, icon: Lock,          color: "text-orange-400",  desc: "Temporarily locked",   filterType: "hold_created" },
+    { label: "Settlement Balance", value: wallet?.settlementBalance ?? 0, icon: ArrowDownLeft, color: "text-sky-400",     desc: "In settlement process",filterType: "settlement_transfer" },
+    { label: "Payout Balance",     value: wallet?.payoutBalance     ?? 0, icon: ArrowUpRight,  color: "text-violet-400",  desc: "Being disbursed",      filterType: "withdrawal_debit" },
   ];
 
   const statCards = [
-    { label: "Total Collection",  value: wallet?.totalCollection ?? 0, icon: TrendingUp,   color: "text-emerald-300" },
-    { label: "Total Payout",      value: wallet?.totalPayout     ?? 0, icon: TrendingDown, color: "text-rose-300" },
-    { label: "Total Charges",     value: wallet?.totalCharges    ?? 0, icon: Landmark,     color: "text-orange-300" },
-    { label: "Total Refunds",     value: wallet?.totalRefunds    ?? 0, icon: RotateCcw,    color: "text-sky-300" },
-    { label: "Total Reversals",   value: wallet?.totalReversals  ?? 0, icon: RotateCcw,    color: "text-violet-300" },
+    { label: "Total Collection",  value: wallet?.totalCollection ?? 0, icon: TrendingUp,   color: "text-emerald-300", filterType: "pending_credit" },
+    { label: "Total Payout",      value: wallet?.totalPayout     ?? 0, icon: TrendingDown, color: "text-rose-300",    filterType: "withdrawal_debit" },
+    { label: "Total Charges",     value: wallet?.totalCharges    ?? 0, icon: Landmark,     color: "text-orange-300",  filterType: "charge" },
+    { label: "Total Refunds",     value: wallet?.totalRefunds    ?? 0, icon: RotateCcw,    color: "text-sky-300",     filterType: "refund" },
+    { label: "Total Reversals",   value: wallet?.totalReversals  ?? 0, icon: RotateCcw,    color: "text-violet-300",  filterType: "reversal" },
   ];
+
+  const selectLedgerFilter = (nextType: string) => {
+    setTxnType(txnType === nextType && nextType !== "all" ? "all" : nextType);
+    setPage(1);
+  };
 
   return (
     <div className="space-y-6">
@@ -148,31 +153,57 @@ export default function MerchantWallet() {
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          {primaryCards.map(c => (
-            <Card key={c.label} className="border-border/60 bg-card hover:bg-card/80 transition-colors">
-              <CardContent className="p-4">
-                <div className="flex items-center gap-2 mb-2">
-                  <c.icon className={`w-4 h-4 ${c.color}`} />
-                  <p className="text-xs text-muted-foreground">{c.label}</p>
-                </div>
-                <p className={`text-lg font-bold ${c.color}`}>{INR(c.value)}</p>
-                <p className="text-[11px] text-muted-foreground/70 mt-0.5">{c.desc}</p>
-              </CardContent>
-            </Card>
-          ))}
+          {primaryCards.map(c => {
+            const isActive = txnType === c.filterType;
+            return (
+              <button
+                key={c.label}
+                type="button"
+                onClick={() => selectLedgerFilter(c.filterType)}
+                className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xl"
+              >
+                <Card className={`group cursor-pointer bg-card hover:border-primary/60 hover:bg-card/90 transition-all h-full ${isActive ? "ring-2 ring-primary/60 border-primary/70" : "border-border/60"}`}>
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <c.icon className={`w-4 h-4 shrink-0 ${c.color}`} />
+                        <p className="text-xs text-muted-foreground truncate">{c.label}</p>
+                      </div>
+                      <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/50 group-hover:text-primary group-hover:translate-x-0.5 transition-all shrink-0" />
+                    </div>
+                    <p className={`text-lg font-bold tabular-nums ${c.color}`}>{INR(c.value)}</p>
+                    <p className="text-[11px] text-muted-foreground/70 mt-0.5">{c.desc}</p>
+                  </CardContent>
+                </Card>
+              </button>
+            );
+          })}
         </div>
       )}
 
-      {/* Stat cards */}
+      {/* Stat cards — clickable to filter ledger */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        {statCards.map(c => (
-          <Card key={c.label} className="border-border/40 bg-card/50">
-            <CardContent className="p-4">
-              <p className="text-xs text-muted-foreground mb-1">{c.label}</p>
-              <p className={`text-base font-bold ${c.color}`}>{INR(c.value)}</p>
-            </CardContent>
-          </Card>
-        ))}
+        {statCards.map(c => {
+          const isActive = txnType === c.filterType;
+          return (
+            <button
+              key={c.label}
+              type="button"
+              onClick={() => selectLedgerFilter(c.filterType)}
+              className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xl"
+            >
+              <Card className={`group cursor-pointer bg-card/50 hover:border-primary/60 hover:bg-card/90 transition-all ${isActive ? "ring-2 ring-primary/60 border-primary/70" : "border-border/40"}`}>
+                <CardContent className="p-4">
+                  <div className="flex items-center justify-between mb-1">
+                    <p className="text-xs text-muted-foreground">{c.label}</p>
+                    <ChevronRight className="w-3 h-3 text-muted-foreground/50 group-hover:text-primary group-hover:translate-x-0.5 transition-all" />
+                  </div>
+                  <p className={`text-base font-bold tabular-nums ${c.color}`}>{INR(c.value)}</p>
+                </CardContent>
+              </Card>
+            </button>
+          );
+        })}
       </div>
 
       {/* Ledger */}

@@ -73,6 +73,7 @@ function getDisplayStatus(status: PayoutStatus, transferStatus: TransferStatus) 
 export default function AdminPayouts() {
   const qc = useQueryClient();
   const [status, setStatus] = useState("all");
+  const [transferFilter, setTransferFilter] = useState<"all" | "processing" | "sent" | "failed">("all");
   const [page, setPage] = useState(1);
   const [rejectId, setRejectId] = useState<number | null>(null);
   const [rejectReason, setRejectReason] = useState("");
@@ -94,6 +95,15 @@ export default function AdminPayouts() {
   const invalidate = () => qc.invalidateQueries({ queryKey: getListWithdrawalsQueryKey() });
 
   const detailPayout = data?.data?.find(w => w.id === detailId) ?? null;
+
+  const visiblePayouts = (data?.data ?? []).filter(w => {
+    if (transferFilter === "all") return true;
+    const ds = getDisplayStatus(w.status as PayoutStatus, w.transferStatus as TransferStatus);
+    if (transferFilter === "sent") return ds.label === "Sent";
+    if (transferFilter === "processing") return ds.label === "Processing";
+    if (transferFilter === "failed") return ds.label === "Failed";
+    return true;
+  });
 
   const stats = {
     totalVolume: data?.stats?.totalVolume ?? 0,
@@ -271,91 +281,142 @@ export default function AdminPayouts() {
         </Button>
       </div>
 
-      {/* Stats cards */}
+      {/* Stats cards — clickable to filter */}
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-        <Card className="border-border/50 bg-card/50">
-          <CardContent className="pt-4 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
-                <ArrowUpRight className="w-4 h-4 text-primary" />
+        <button
+          type="button"
+          onClick={() => { setStatus("all"); setTransferFilter("all"); setPage(1); }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xl"
+        >
+          <Card className={`cursor-pointer bg-card/50 transition-all hover:border-primary/60 hover:bg-card/90 ${status === "all" && transferFilter === "all" ? "ring-2 ring-primary/60 border-primary/70" : "border-border/50"}`}>
+            <CardContent className="pt-4 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+                  <ArrowUpRight className="w-4 h-4 text-primary" />
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Total Volume</p>
+                  <p className="text-lg font-bold font-mono">₹{Number(stats.totalVolume).toLocaleString("en-IN")}</p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Total Volume</p>
-                <p className="text-lg font-bold font-mono">₹{Number(stats.totalVolume).toLocaleString("en-IN")}</p>
+            </CardContent>
+          </Card>
+        </button>
+        <button
+          type="button"
+          onClick={() => { setTransferFilter("all"); setStatus(status === "pending" ? "all" : "pending"); setPage(1); }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-xl"
+        >
+          <Card className={`cursor-pointer bg-card/50 transition-all hover:border-amber-400/60 hover:bg-card/90 ${status === "pending" ? "ring-2 ring-amber-400/60 border-amber-400/70" : "border-border/50"}`}>
+            <CardContent className="pt-4 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-amber-500/10 flex items-center justify-center">
+                  <Clock className="w-4 h-4 text-amber-500" />
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Pending Approval</p>
+                  <p className="text-lg font-bold tabular-nums">{stats.pendingCount}</p>
+                </div>
               </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-border/50 bg-card/50">
-          <CardContent className="pt-4 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-amber-500/10 flex items-center justify-center">
-                <Clock className="w-4 h-4 text-amber-500" />
+            </CardContent>
+          </Card>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            const next = transferFilter === "processing" ? "all" : "processing";
+            setStatus(next === "all" ? "all" : "approved");
+            setTransferFilter(next);
+            setPage(1);
+          }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded-xl"
+        >
+          <Card className={`cursor-pointer bg-card/50 transition-all hover:border-sky-400/60 hover:bg-card/90 ${transferFilter === "processing" ? "ring-2 ring-sky-400/60 border-sky-400/70" : "border-border/50"}`}>
+            <CardContent className="pt-4 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-sky-500/10 flex items-center justify-center">
+                  <RefreshCw className="w-4 h-4 text-sky-500" />
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Processing</p>
+                  <p className="text-lg font-bold tabular-nums">{stats.processingCount}</p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Pending Approval</p>
-                <p className="text-lg font-bold">{stats.pendingCount}</p>
+            </CardContent>
+          </Card>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            const next = transferFilter === "sent" ? "all" : "sent";
+            setStatus(next === "all" ? "all" : "approved");
+            setTransferFilter(next);
+            setPage(1);
+          }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-xl"
+        >
+          <Card className={`cursor-pointer bg-card/50 transition-all hover:border-emerald-400/60 hover:bg-card/90 ${transferFilter === "sent" ? "ring-2 ring-emerald-400/60 border-emerald-400/70" : "border-border/50"}`}>
+            <CardContent className="pt-4 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-emerald-500/10 flex items-center justify-center">
+                  <Send className="w-4 h-4 text-emerald-500" />
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Sent</p>
+                  <p className="text-lg font-bold tabular-nums">{stats.successCount}</p>
+                </div>
               </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-border/50 bg-card/50">
-          <CardContent className="pt-4 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-sky-500/10 flex items-center justify-center">
-                <RefreshCw className="w-4 h-4 text-sky-500" />
+            </CardContent>
+          </Card>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            const next = transferFilter === "failed" ? "all" : "failed";
+            setStatus(next === "all" ? "all" : "approved");
+            setTransferFilter(next);
+            setPage(1);
+          }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 rounded-xl"
+        >
+          <Card className={`cursor-pointer bg-card/50 transition-all hover:border-rose-400/60 hover:bg-card/90 ${transferFilter === "failed" ? "ring-2 ring-rose-400/60 border-rose-400/70" : "border-border/50"}`}>
+            <CardContent className="pt-4 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-rose-500/10 flex items-center justify-center">
+                  <XCircle className="w-4 h-4 text-rose-500" />
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Failed</p>
+                  <p className="text-lg font-bold tabular-nums">{stats.failedCount}</p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Processing</p>
-                <p className="text-lg font-bold">{stats.processingCount}</p>
+            </CardContent>
+          </Card>
+        </button>
+        <button
+          type="button"
+          onClick={() => { setTransferFilter("all"); setStatus(status === "pending" ? "all" : "pending"); setPage(1); }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-xl"
+        >
+          <Card className={`cursor-pointer bg-card/50 transition-all hover:border-amber-400/60 hover:bg-card/90 ${status === "pending" ? "ring-2 ring-amber-400/60 border-amber-400/70" : "border-border/50"}`}>
+            <CardContent className="pt-4 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-amber-500/10 flex items-center justify-center">
+                  <Lock className="w-4 h-4 text-amber-500" />
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Locked</p>
+                  <p className="text-lg font-bold font-mono">₹{Number(stats.lockedAmount).toLocaleString("en-IN")}</p>
+                </div>
               </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-border/50 bg-card/50">
-          <CardContent className="pt-4 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-emerald-500/10 flex items-center justify-center">
-                <Send className="w-4 h-4 text-emerald-500" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Sent</p>
-                <p className="text-lg font-bold">{stats.successCount}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-border/50 bg-card/50">
-          <CardContent className="pt-4 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-rose-500/10 flex items-center justify-center">
-                <XCircle className="w-4 h-4 text-rose-500" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Failed</p>
-                <p className="text-lg font-bold">{stats.failedCount}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-border/50 bg-card/50">
-          <CardContent className="pt-4 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-amber-500/10 flex items-center justify-center">
-                <Lock className="w-4 h-4 text-amber-500" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Locked</p>
-                <p className="text-lg font-bold font-mono">₹{Number(stats.lockedAmount).toLocaleString("en-IN")}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        </button>
       </div>
 
       {/* Mobile cards — status filter + card list */}
       <div className="md:hidden space-y-3">
-        <Select value={status} onValueChange={v => { setStatus(v); setPage(1); }}>
+        <Select value={status} onValueChange={v => { setStatus(v); setTransferFilter("all"); setPage(1); }}>
           <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Status</SelectItem>
@@ -370,9 +431,9 @@ export default function AdminPayouts() {
           ))
         ) : isError ? (
           <div className="text-center py-10 text-destructive text-sm">Failed to load payouts</div>
-        ) : data?.data?.length === 0 ? (
+        ) : visiblePayouts.length === 0 ? (
           <div className="text-center py-10 text-muted-foreground text-sm">No payouts found</div>
-        ) : data?.data?.map(w => {
+        ) : visiblePayouts.map(w => {
           const ds = getDisplayStatus(w.status as PayoutStatus, w.transferStatus as TransferStatus);
           const beneficiary = w.payoutMode === "UPI" ? w.upiId ?? "—" : `${w.bankName} ···${(w.bankAccount ?? "").slice(-4)}`;
           return (
@@ -492,14 +553,14 @@ export default function AdminPayouts() {
                           </div>
                         </TableCell>
                       </TableRow>
-                    ) : data?.data?.length === 0 ? (
+                    ) : visiblePayouts.length === 0 ? (
                       <TableRow>
                         <TableCell colSpan={8} className="text-center text-muted-foreground py-10">
                           No payouts found
                         </TableCell>
                       </TableRow>
                     ) : (
-                      data?.data?.map(w => {
+                      visiblePayouts.map(w => {
                         const ds = getDisplayStatus(w.status as PayoutStatus, w.transferStatus as TransferStatus);
                         const isProcessing =
                           w.status === "approved" &&

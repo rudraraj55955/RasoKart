@@ -580,7 +580,7 @@ export default function AdminSettlements() {
         </div>
       </div>
 
-      {/* Stats bar */}
+      {/* Stats bar — clickable to filter */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
         {[
           {
@@ -589,6 +589,7 @@ export default function AdminSettlements() {
             icon: Clock,
             color: "text-amber-500",
             bg: "bg-amber-500/10",
+            filter: "pending",
           },
           {
             label: "Paid MTD",
@@ -596,6 +597,7 @@ export default function AdminSettlements() {
             icon: DollarSign,
             color: "text-teal-400",
             bg: "bg-teal-500/10",
+            filter: "approved",
           },
           {
             label: "Pending",
@@ -603,6 +605,7 @@ export default function AdminSettlements() {
             icon: TrendingUp,
             color: "text-amber-400",
             bg: "bg-amber-500/10",
+            filter: "pending",
           },
           {
             label: "Processing",
@@ -610,6 +613,7 @@ export default function AdminSettlements() {
             icon: CheckCircle2,
             color: "text-blue-400",
             bg: "bg-blue-500/10",
+            filter: "processing",
           },
           {
             label: "Approved",
@@ -617,6 +621,7 @@ export default function AdminSettlements() {
             icon: CheckCircle2,
             color: "text-green-400",
             bg: "bg-green-500/10",
+            filter: "approved",
           },
           {
             label: "Rejected",
@@ -624,20 +629,31 @@ export default function AdminSettlements() {
             icon: TrendingUp,
             color: "text-rose-400",
             bg: "bg-rose-500/10",
+            filter: "rejected",
           },
-        ].map(card => (
-          <Card key={card.label}>
-            <CardContent className="p-4 flex items-start gap-3">
-              <div className={`p-2 rounded-lg ${card.bg}`}>
-                <card.icon className={`w-4 h-4 ${card.color}`} />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">{card.label}</p>
-                <p className="font-bold mt-0.5">{card.value}</p>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+        ].map(card => {
+          const isActive = status === card.filter;
+          return (
+            <button
+              key={card.label}
+              type="button"
+              onClick={() => { setSmartFilter(null); setStatus(isActive ? "all" : card.filter); setPage(1); }}
+              className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xl"
+            >
+              <Card className={`cursor-pointer transition-all hover:border-primary/60 hover:bg-card/90 ${isActive ? "ring-2 ring-primary/60 border-primary/70" : ""}`}>
+                <CardContent className="p-4 flex items-start gap-3">
+                  <div className={`p-2 rounded-lg ${card.bg}`}>
+                    <card.icon className={`w-4 h-4 ${card.color}`} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs text-muted-foreground">{card.label}</p>
+                    <p className="font-bold mt-0.5 tabular-nums truncate">{card.value}</p>
+                  </div>
+                </CardContent>
+              </Card>
+            </button>
+          );
+        })}
       </div>
 
       {/* Smart Search Bar */}

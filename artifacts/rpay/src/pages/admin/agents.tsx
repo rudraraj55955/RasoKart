@@ -102,6 +102,7 @@ export default function AdminAgents() {
   const agents = data?.data ?? [];
 
   const [search, setSearch] = useState("");
+  const [kpiFilter, setKpiFilter] = useState<"all" | "active" | "suspended" | "activated">("all");
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState<CreateAgentForm>(EMPTY_FORM);
   const [creating, setCreating] = useState(false);
@@ -113,13 +114,18 @@ export default function AdminAgents() {
 
   const [confirmAction, setConfirmAction] = useState<{ agentId: number; action: string; label: string } | null>(null);
 
-  const filtered = agents.filter(
-    (a) =>
+  const filtered = agents.filter((a) => {
+    const matchesSearch =
       a.name.toLowerCase().includes(search.toLowerCase()) ||
       a.email.toLowerCase().includes(search.toLowerCase()) ||
       (a.agentCode ?? "").toLowerCase().includes(search.toLowerCase()) ||
-      (a.employeeId ?? "").toLowerCase().includes(search.toLowerCase())
-  );
+      (a.employeeId ?? "").toLowerCase().includes(search.toLowerCase());
+    if (!matchesSearch) return false;
+    if (kpiFilter === "active") return a.status === "active";
+    if (kpiFilter === "suspended") return a.status === "suspended";
+    if (kpiFilter === "activated") return a.inviteStatus === "accepted";
+    return true;
+  });
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -214,24 +220,34 @@ export default function AdminAgents() {
         </Button>
       </div>
 
-      {/* Stats row */}
+      {/* Stats row — clickable to filter */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { label: "Total Agents", value: agents.length, icon: Users },
-          { label: "Active", value: agents.filter(a => a.status === "active").length, icon: UserCheck },
-          { label: "Suspended", value: agents.filter(a => a.status === "suspended").length, icon: UserX },
-          { label: "Activated", value: agents.filter(a => a.inviteStatus === "accepted").length, icon: CheckCircle2 },
-        ].map(({ label, value, icon: Icon }) => (
-          <Card key={label} className="border-border/60">
-            <CardContent className="pt-4 pb-3">
-              <div className="flex items-center gap-2 text-muted-foreground mb-1">
-                <Icon className="h-4 w-4" />
-                <span className="text-xs">{label}</span>
-              </div>
-              <div className="text-2xl font-bold">{value}</div>
-            </CardContent>
-          </Card>
-        ))}
+          { label: "Total Agents", value: agents.length, icon: Users, filter: "all" as const },
+          { label: "Active", value: agents.filter(a => a.status === "active").length, icon: UserCheck, filter: "active" as const },
+          { label: "Suspended", value: agents.filter(a => a.status === "suspended").length, icon: UserX, filter: "suspended" as const },
+          { label: "Activated", value: agents.filter(a => a.inviteStatus === "accepted").length, icon: CheckCircle2, filter: "activated" as const },
+        ].map(({ label, value, icon: Icon, filter }) => {
+          const isActive = kpiFilter === filter;
+          return (
+            <button
+              key={label}
+              type="button"
+              onClick={() => setKpiFilter(isActive && filter !== "all" ? "all" : filter)}
+              className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xl"
+            >
+              <Card className={`cursor-pointer transition-all hover:border-primary/60 hover:bg-card/90 ${isActive ? "ring-2 ring-primary/60 border-primary/70" : "border-border/60"}`}>
+                <CardContent className="pt-4 pb-3">
+                  <div className="flex items-center gap-2 text-muted-foreground mb-1">
+                    <Icon className="h-4 w-4" />
+                    <span className="text-xs">{label}</span>
+                  </div>
+                  <div className="text-2xl font-bold tabular-nums">{value}</div>
+                </CardContent>
+              </Card>
+            </button>
+          );
+        })}
       </div>
 
       <Card className="border-border/60">

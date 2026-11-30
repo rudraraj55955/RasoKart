@@ -1379,73 +1379,127 @@ export default function AdminMerchants() {
         </div>
       </div>
 
-      {/* Summary Cards */}
+      {/* Summary Cards — clickable to filter */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="border-border/50">
-          <CardContent className="p-4">
-            <div className="flex items-center gap-2 mb-1">
-              <Users className="w-4 h-4 text-muted-foreground" />
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Total</p>
-            </div>
-            {grandTotal > 0 ? (
-              <p className="text-2xl font-bold tabular-nums">{grandTotal.toLocaleString()}</p>
-            ) : (
-              <div className="h-7 w-16 bg-muted/50 rounded animate-pulse" />
-            )}
-          </CardContent>
-        </Card>
-        <Card className="border-amber-500/20 bg-amber-500/5">
-          <CardContent className="p-4">
-            <div className="flex items-center gap-2 mb-1">
-              <Clock className="w-4 h-4 text-amber-400" />
-              <p className="text-xs font-medium text-amber-400/80 uppercase tracking-wider">Pending</p>
-            </div>
-            {pendingCountLoading ? (
-              <div className="h-7 w-12 bg-muted/50 rounded animate-pulse" />
-            ) : (
-              <p className="text-2xl font-bold text-amber-400 tabular-nums">{pendingTotal.toLocaleString()}</p>
-            )}
-          </CardContent>
-        </Card>
-        <Card className="border-emerald-500/20 bg-emerald-500/5">
-          <CardContent className="p-4">
-            <div className="flex items-center gap-2 mb-1">
-              <UserCheck className="w-4 h-4 text-emerald-400" />
-              <p className="text-xs font-medium text-emerald-400/80 uppercase tracking-wider">Approved</p>
-            </div>
-            {approvedCountLoading ? (
-              <div className="h-7 w-12 bg-muted/50 rounded animate-pulse" />
-            ) : (
-              <p className="text-2xl font-bold text-emerald-400 tabular-nums">{approvedTotal.toLocaleString()}</p>
-            )}
-          </CardContent>
-        </Card>
-        <Card className="border-orange-500/20 bg-orange-500/5">
-          <CardContent className="p-4">
-            <div className="flex items-center gap-2 mb-1">
-              <ShieldOff className="w-4 h-4 text-orange-400" />
-              <p className="text-xs font-medium text-orange-400/80 uppercase tracking-wider">Suspended</p>
-            </div>
-            {suspendedCountLoading ? (
-              <div className="h-7 w-12 bg-muted/50 rounded animate-pulse" />
-            ) : (
-              <p className="text-2xl font-bold text-orange-400 tabular-nums">{suspendedTotal.toLocaleString()}</p>
-            )}
-          </CardContent>
-        </Card>
+        <button
+          type="button"
+          onClick={() => { handleStatusChange("all"); handleExpiryChange(""); }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xl"
+        >
+          <Card className={`group cursor-pointer transition-all hover:border-primary/60 hover:bg-card/90 ${status === "all" && !expiryStatus ? "ring-2 ring-primary/60 border-primary/70" : "border-border/50"}`}>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <div className="flex items-center gap-2">
+                  <Users className="w-4 h-4 text-muted-foreground" />
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Total</p>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+              </div>
+              {grandTotal > 0 ? (
+                <p className="text-2xl font-bold tabular-nums">{grandTotal.toLocaleString()}</p>
+              ) : (
+                <div className="h-7 w-16 bg-muted/50 rounded animate-pulse" />
+              )}
+            </CardContent>
+          </Card>
+        </button>
+        <button
+          type="button"
+          onClick={() => { handleExpiryChange(""); handleStatusChange(status === "pending" ? "all" : "pending"); }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-xl"
+        >
+          <Card className={`group cursor-pointer border-amber-500/25 bg-amber-500/5 transition-all hover:border-amber-400/70 hover:bg-amber-500/10 ${status === "pending" ? "ring-2 ring-amber-400/70 border-amber-400" : ""}`}>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <div className="flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-amber-400" />
+                  <p className="text-xs font-medium text-amber-400/90 uppercase tracking-wider">Pending</p>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-amber-400 opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+              </div>
+              {pendingCountLoading ? (
+                <div className="h-7 w-12 bg-muted/50 rounded animate-pulse" />
+              ) : (
+                <p className="text-2xl font-bold text-amber-400 tabular-nums">{pendingTotal.toLocaleString()}</p>
+              )}
+            </CardContent>
+          </Card>
+        </button>
+        <button
+          type="button"
+          onClick={() => { handleExpiryChange(""); handleStatusChange(status === "approved" ? "all" : "approved"); }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-xl"
+        >
+          <Card className={`group cursor-pointer border-emerald-500/25 bg-emerald-500/5 transition-all hover:border-emerald-400/70 hover:bg-emerald-500/10 ${status === "approved" ? "ring-2 ring-emerald-400/70 border-emerald-400" : ""}`}>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <div className="flex items-center gap-2">
+                  <UserCheck className="w-4 h-4 text-emerald-400" />
+                  <p className="text-xs font-medium text-emerald-400/90 uppercase tracking-wider">Approved</p>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-emerald-400 opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+              </div>
+              {approvedCountLoading ? (
+                <div className="h-7 w-12 bg-muted/50 rounded animate-pulse" />
+              ) : (
+                <p className="text-2xl font-bold text-emerald-400 tabular-nums">{approvedTotal.toLocaleString()}</p>
+              )}
+            </CardContent>
+          </Card>
+        </button>
+        <button
+          type="button"
+          onClick={() => { handleExpiryChange(""); handleStatusChange(status === "suspended" ? "all" : "suspended"); }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded-xl"
+        >
+          <Card className={`group cursor-pointer border-orange-500/25 bg-orange-500/5 transition-all hover:border-orange-400/70 hover:bg-orange-500/10 ${status === "suspended" ? "ring-2 ring-orange-400/70 border-orange-400" : ""}`}>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <div className="flex items-center gap-2">
+                  <ShieldOff className="w-4 h-4 text-orange-400" />
+                  <p className="text-xs font-medium text-orange-400/90 uppercase tracking-wider">Suspended</p>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-orange-400 opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+              </div>
+              {suspendedCountLoading ? (
+                <div className="h-7 w-12 bg-muted/50 rounded animate-pulse" />
+              ) : (
+                <p className="text-2xl font-bold text-orange-400 tabular-nums">{suspendedTotal.toLocaleString()}</p>
+              )}
+            </CardContent>
+          </Card>
+        </button>
       </div>
 
-      {/* Expiry Banner */}
+      {/* Expiry Banner — clickable to filter expired / expiring plans */}
       {(expiringCount > 0 || expiredCount > 0) && (
-        <div className="flex items-center gap-3 px-4 py-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-400 text-sm">
-          <AlertTriangle className="w-4 h-4 shrink-0" />
-          <span>
-            {[
-              expiredCount > 0 && `${expiredCount} merchant${expiredCount === 1 ? "" : "s"} with an expired plan`,
-              expiringCount > 0 && `${expiringCount} merchant${expiringCount === 1 ? "" : "s"} expiring within 7 days`,
-            ].filter(Boolean).join(" · ")}
+        <button
+          type="button"
+          onClick={() => {
+            const target = expiredCount > 0 ? "expired" : "expiring";
+            handleStatusChange("all");
+            handleExpiryChange(expiryStatus === target ? "" : target);
+          }}
+          className={`group w-full flex items-center justify-between gap-3 px-4 py-3 rounded-lg border text-sm text-left transition-all cursor-pointer ${
+            expiryStatus === "expired" || expiryStatus === "expiring"
+              ? "border-amber-400 bg-amber-500/20 text-amber-300 ring-2 ring-amber-400/50"
+              : "border-amber-500/35 bg-amber-500/10 text-amber-400 hover:bg-amber-500/15 hover:border-amber-400/70"
+          }`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>
+              {[
+                expiredCount > 0 && `${expiredCount} merchant${expiredCount === 1 ? "" : "s"} with an expired plan`,
+                expiringCount > 0 && `${expiringCount} merchant${expiringCount === 1 ? "" : "s"} expiring within 7 days`,
+              ].filter(Boolean).join(" · ")}
+            </span>
+          </div>
+          <span className="inline-flex items-center gap-1 text-xs font-semibold shrink-0 opacity-85 group-hover:opacity-100">
+            {expiryStatus === "expired" || expiryStatus === "expiring" ? "Clear filter" : "View"}
+            <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
           </span>
-        </div>
+        </button>
       )}
 
       {/* Compact Filter Bar */}
