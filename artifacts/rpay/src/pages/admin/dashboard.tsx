@@ -421,32 +421,44 @@ export default function AdminDashboard() {
             <CardContent>
               <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                 <div className="flex-1 grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="rounded-lg bg-background/50 border border-border/40 p-3">
-                    <div className="flex items-center gap-1.5 mb-1">
-                      <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                      <p className="text-[11px] text-muted-foreground">Matched</p>
+                  <Link href={`/admin/reconciliation?run=${reconSummary.runId}`} className="block rounded-lg bg-background/50 border border-border/40 p-3 hover:border-emerald-400/60 hover:bg-background/80 transition-all cursor-pointer">
+                    <div className="flex items-center justify-between gap-1.5 mb-1">
+                      <div className="flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                        <p className="text-[11px] text-muted-foreground">Matched</p>
+                      </div>
+                      <ChevronRight className="w-3 h-3 text-muted-foreground/60" />
                     </div>
-                    <p className="text-lg font-bold text-emerald-400">{reconSummary.totalMatched ?? 0}</p>
+                    <p className="text-lg font-bold text-emerald-400 tabular-nums">{reconSummary.totalMatched ?? 0}</p>
                     <p className="text-[11px] text-muted-foreground font-mono">₹{Number(reconSummary.matchedAmount ?? 0).toLocaleString()}</p>
-                  </div>
-                  <div className={`rounded-lg bg-background/50 border p-3 ${hasUnmatched ? "border-rose-500/30" : "border-border/40"}`}>
-                    <div className="flex items-center gap-1.5 mb-1">
-                      <XCircle className={`w-3 h-3 ${hasUnmatched ? "text-rose-400" : "text-muted-foreground"}`} />
-                      <p className="text-[11px] text-muted-foreground">Unmatched</p>
+                  </Link>
+                  <Link href={`/admin/reconciliation?run=${reconSummary.runId}`} className={`block rounded-lg bg-background/50 border p-3 hover:bg-background/80 transition-all cursor-pointer ${hasUnmatched ? "border-rose-500/30 hover:border-rose-400/70" : "border-border/40 hover:border-primary/60"}`}>
+                    <div className="flex items-center justify-between gap-1.5 mb-1">
+                      <div className="flex items-center gap-1.5">
+                        <XCircle className={`w-3 h-3 ${hasUnmatched ? "text-rose-400" : "text-muted-foreground"}`} />
+                        <p className="text-[11px] text-muted-foreground">Unmatched</p>
+                      </div>
+                      <ChevronRight className="w-3 h-3 text-muted-foreground/60" />
                     </div>
-                    <p className={`text-lg font-bold ${hasUnmatched ? "text-rose-400" : "text-muted-foreground"}`}>{reconSummary.totalUnmatched ?? 0}</p>
+                    <p className={`text-lg font-bold tabular-nums ${hasUnmatched ? "text-rose-400" : "text-muted-foreground"}`}>{reconSummary.totalUnmatched ?? 0}</p>
                     <p className="text-[11px] text-muted-foreground font-mono">₹{Number(reconSummary.unmatchedAmount ?? 0).toLocaleString()}</p>
-                  </div>
-                  <div className="rounded-lg bg-background/50 border border-border/40 p-3">
-                    <p className="text-[11px] text-muted-foreground mb-1">Date Range</p>
+                  </Link>
+                  <Link href={`/admin/reconciliation?run=${reconSummary.runId}`} className="block rounded-lg bg-background/50 border border-border/40 p-3 hover:border-primary/60 hover:bg-background/80 transition-all cursor-pointer">
+                    <div className="flex items-center justify-between mb-1">
+                      <p className="text-[11px] text-muted-foreground">Date Range</p>
+                      <ChevronRight className="w-3 h-3 text-muted-foreground/60" />
+                    </div>
                     <p className="text-sm font-medium font-mono">{reconSummary.dateFrom}</p>
                     <p className="text-[11px] text-muted-foreground">to {reconSummary.dateTo}</p>
-                  </div>
-                  <div className="rounded-lg bg-background/50 border border-border/40 p-3">
-                    <p className="text-[11px] text-muted-foreground mb-1">Run At</p>
+                  </Link>
+                  <Link href={`/admin/reconciliation?run=${reconSummary.runId}`} className="block rounded-lg bg-background/50 border border-border/40 p-3 hover:border-primary/60 hover:bg-background/80 transition-all cursor-pointer">
+                    <div className="flex items-center justify-between mb-1">
+                      <p className="text-[11px] text-muted-foreground">Run At</p>
+                      <ChevronRight className="w-3 h-3 text-muted-foreground/60" />
+                    </div>
                     <p className="text-sm font-medium">{reconSummary.runAt ? format(new Date(reconSummary.runAt), "MMM d, yyyy") : "—"}</p>
                     <p className="text-[11px] text-muted-foreground">{reconSummary.runAt ? format(new Date(reconSummary.runAt), "h:mm a") : ""}</p>
-                  </div>
+                  </Link>
                 </div>
               </div>
             </CardContent>

@@ -592,16 +592,22 @@ export default function MerchantDashboard() {
           </CardHeader>
           <CardContent className="pt-0">
             <div className="grid grid-cols-2 gap-4 mb-4">
-              <div className="space-y-0.5">
-                <p className="text-xs text-muted-foreground uppercase tracking-wide">Active Links</p>
-                <p className="text-2xl font-bold text-violet-400">{activeLinks.length}</p>
-              </div>
-              <div className="space-y-0.5">
-                <p className="text-xs text-muted-foreground uppercase tracking-wide">Total Payments</p>
-                <p className="text-2xl font-bold text-emerald-400 flex items-center gap-1.5">
+              <Link href="/merchant/payment-links" className="group block rounded-lg border border-border/40 bg-background/40 p-3 hover:border-violet-400/60 hover:bg-background/80 transition-all cursor-pointer">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-muted-foreground uppercase tracking-wide">Active Links</p>
+                  <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/60 group-hover:text-violet-400 group-hover:translate-x-0.5 transition-all" />
+                </div>
+                <p className="text-2xl font-bold text-violet-400 tabular-nums mt-0.5">{activeLinks.length}</p>
+              </Link>
+              <Link href="/merchant/transactions" className="group block rounded-lg border border-border/40 bg-background/40 p-3 hover:border-emerald-400/60 hover:bg-background/80 transition-all cursor-pointer">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-muted-foreground uppercase tracking-wide">Total Payments</p>
+                  <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/60 group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-all" />
+                </div>
+                <p className="text-2xl font-bold text-emerald-400 tabular-nums flex items-center gap-1.5 mt-0.5">
                   <Hash className="w-4 h-4" />{totalLinkPayments}
                 </p>
-              </div>
+              </Link>
             </div>
             {topLinks.length > 0 ? (
               <div className="space-y-2 pt-3 border-t border-border/50">
@@ -665,18 +671,30 @@ export default function MerchantDashboard() {
           </CardHeader>
           <CardContent className="pt-0">
              {usage && !myPlan.isExpired ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4">
-                <QrUsageRow label="Dynamic QR Codes" active={usage.dynamicQr.used} limit={usage.dynamicQr.limit} usedCount={usage.dynamicQr.usedCount ?? 0} expiredCount={usage.dynamicQr.expiredCount ?? 0} />
-                <QrUsageRow label="Static QR Codes" active={usage.staticQr.used} limit={usage.staticQr.limit} usedCount={usage.staticQr.usedCount ?? 0} expiredCount={usage.staticQr.expiredCount ?? 0} />
-                <UsageRow label="Virtual Accounts" used={usage.virtualAccount.used} limit={usage.virtualAccount.limit} />
-                <UsageRow label="Payment Links" used={usage.paymentLink.used} limit={usage.paymentLink.limit} />
-                <UsageRow label="Payouts" used={usage.payout.used} limit={usage.payout.limit} />
-                <UsageRow label="Transactions Today" used={usage.dailyTransaction.used} limit={usage.dailyTransaction.limit} />
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3">
+                <Link href="/merchant/qr-codes" className="block rounded-lg p-2 -m-2 hover:bg-background/50 transition-colors cursor-pointer">
+                  <QrUsageRow label="Dynamic QR Codes" active={usage.dynamicQr.used} limit={usage.dynamicQr.limit} usedCount={usage.dynamicQr.usedCount ?? 0} expiredCount={usage.dynamicQr.expiredCount ?? 0} />
+                </Link>
+                <Link href="/merchant/qr-codes" className="block rounded-lg p-2 -m-2 hover:bg-background/50 transition-colors cursor-pointer">
+                  <QrUsageRow label="Static QR Codes" active={usage.staticQr.used} limit={usage.staticQr.limit} usedCount={usage.staticQr.usedCount ?? 0} expiredCount={usage.staticQr.expiredCount ?? 0} />
+                </Link>
+                <Link href="/merchant/virtual-accounts" className="block rounded-lg p-2 -m-2 hover:bg-background/50 transition-colors cursor-pointer">
+                  <UsageRow label="Virtual Accounts" used={usage.virtualAccount.used} limit={usage.virtualAccount.limit} />
+                </Link>
+                <Link href="/merchant/payment-links" className="block rounded-lg p-2 -m-2 hover:bg-background/50 transition-colors cursor-pointer">
+                  <UsageRow label="Payment Links" used={usage.paymentLink.used} limit={usage.paymentLink.limit} />
+                </Link>
+                <Link href="/merchant/payouts" className="block rounded-lg p-2 -m-2 hover:bg-background/50 transition-colors cursor-pointer">
+                  <UsageRow label="Payouts" used={usage.payout.used} limit={usage.payout.limit} />
+                </Link>
+                <Link href={MERCHANT_KPI_ROUTES.todayDeposits()} className="block rounded-lg p-2 -m-2 hover:bg-background/50 transition-colors cursor-pointer">
+                  <UsageRow label="Transactions Today" used={usage.dailyTransaction.used} limit={usage.dailyTransaction.limit} />
+                </Link>
               </div>
              ) : myPlan.isExpired ? (
-               <div className="rounded-md border border-rose-500/20 bg-rose-500/5 p-3 text-sm text-rose-300">
-                 Plan usage and limits are unavailable while this plan is expired.
-               </div>
+               <Link href="/merchant/plan" className="block rounded-md border border-rose-500/20 bg-rose-500/5 hover:bg-rose-500/10 p-3 text-sm text-rose-300 transition-colors">
+                 Plan usage and limits are unavailable while this plan is expired. Click here to renew →
+               </Link>
              ) : (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 {(() => {

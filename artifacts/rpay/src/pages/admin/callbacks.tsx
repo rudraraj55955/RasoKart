@@ -496,8 +496,14 @@ function getInitialStatus(): string {
   return s === "failed" || s === "success" || s === "pending_retry" ? s : "all";
 }
 
+function getInitialLiveOnly(): boolean {
+  const params = new URLSearchParams(window.location.search);
+  return params.get("liveOnly") === "true";
+}
+
 export default function AdminCallbacks() {
   const [status, setStatus] = useState(getInitialStatus);
+  const [liveOnly, setLiveOnly] = useState(getInitialLiveOnly);
   const [sigVerified, setSigVerified] = useState("all");
   const [rejectionReason, setRejectionReason] = useState("all");
   const [eventTypeFilter, setEventTypeFilter] = useState("all");
@@ -512,9 +518,10 @@ export default function AdminCallbacks() {
     signatureVerified: sigVerifiedParam,
     rejectionReason: rejectionReasonParam,
     eventType: eventTypeParam,
+    ...(liveOnly ? { liveOnly: "true" } : {}),
     page,
     limit: 20,
-  });
+  } as any);
 
   const { data: adminStats } = useGetAdminCallbackStats();
   const hasFailures = (adminStats?.signatureFailures24h ?? 0) > 0;
@@ -529,6 +536,15 @@ export default function AdminCallbacks() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div><h1 className="text-3xl font-bold tracking-tight">Callback Logs</h1><p className="text-muted-foreground mt-1">Webhook delivery history with automatic retry</p></div>
+        {liveOnly && (
+          <button
+            type="button"
+            onClick={() => { setLiveOnly(false); setPage(1); }}
+            className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/20 transition-colors w-fit"
+          >
+            Live traffic only (test &amp; demo excluded) ×
+          </button>
+        )}
       </div>
 
       {hasFailures && (

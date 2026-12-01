@@ -19,7 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Plus, AlertTriangle, TrendingUp, Wallet, Lock, CheckCircle2, Clock, XCircle, RotateCcw, BadgeCheck, FileText, Download, Loader2, Share2, Copy, Link2, MessageCircle } from "lucide-react";
+import { Plus, AlertTriangle, TrendingUp, Wallet, Lock, CheckCircle2, Clock, XCircle, RotateCcw, BadgeCheck, FileText, Download, Loader2, Share2, Copy, Link2, MessageCircle, ArrowUpRight } from "lucide-react";
 import { Link } from "wouter";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -389,54 +389,69 @@ export default function MerchantPayouts() {
         Payout services are available only to approved business merchants after successful KYC and onboarding. All payouts are processed through authorised banking/payment partners.
       </div>
 
-      {/* Wallet balance summary */}
+      {/* Wallet balance summary — clickable to drill down */}
       {wallet && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <Card className="border-border/50 bg-card/50">
-            <CardContent className="pt-4 pb-4">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg bg-emerald-500/10 flex items-center justify-center">
-                  <Wallet className="w-4 h-4 text-emerald-500" />
+          <Link href="/merchant/wallet" className="block w-full">
+            <Card className="group cursor-pointer border-border/50 bg-card/50 hover:border-emerald-400/60 hover:bg-card/90 transition-all">
+              <CardContent className="pt-4 pb-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-emerald-500/10 flex items-center justify-center">
+                      <Wallet className="w-4 h-4 text-emerald-500" />
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">Available</p>
+                      <p className="text-lg font-bold font-mono">
+                        ₹{Number(availableBalance).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                      </p>
+                    </div>
+                  </div>
+                  <ArrowUpRight className="w-4 h-4 text-muted-foreground/50 group-hover:text-emerald-400 transition-colors" />
                 </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Available</p>
-                  <p className="text-lg font-bold font-mono">
-                    ₹{Number(availableBalance).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                  </p>
+              </CardContent>
+            </Card>
+          </Link>
+          <Link href="/merchant/wallet" className="block w-full">
+            <Card className="group cursor-pointer border-border/50 bg-card/50 hover:border-amber-400/60 hover:bg-card/90 transition-all">
+              <CardContent className="pt-4 pb-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-amber-500/10 flex items-center justify-center">
+                      <Lock className="w-4 h-4 text-amber-500" />
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">Locked (Processing)</p>
+                      <p className="text-lg font-bold font-mono">
+                        ₹{Number(holdBalance).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                      </p>
+                    </div>
+                  </div>
+                  <ArrowUpRight className="w-4 h-4 text-muted-foreground/50 group-hover:text-amber-400 transition-colors" />
                 </div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="border-border/50 bg-card/50">
-            <CardContent className="pt-4 pb-4">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg bg-amber-500/10 flex items-center justify-center">
-                  <Lock className="w-4 h-4 text-amber-500" />
+              </CardContent>
+            </Card>
+          </Link>
+          <Link href="/merchant/wallet" className="block w-full">
+            <Card className="group cursor-pointer border-border/50 bg-card/50 hover:border-primary/60 hover:bg-card/90 transition-all">
+              <CardContent className="pt-4 pb-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+                      <CheckCircle2 className="w-4 h-4 text-primary" />
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">Total Paid Out</p>
+                      <p className="text-lg font-bold font-mono">
+                        ₹{Number(totalPayout).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                      </p>
+                    </div>
+                  </div>
+                  <ArrowUpRight className="w-4 h-4 text-muted-foreground/50 group-hover:text-primary transition-colors" />
                 </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Locked (Processing)</p>
-                  <p className="text-lg font-bold font-mono">
-                    ₹{Number(holdBalance).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="border-border/50 bg-card/50">
-            <CardContent className="pt-4 pb-4">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
-                  <CheckCircle2 className="w-4 h-4 text-primary" />
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Total Paid Out</p>
-                  <p className="text-lg font-bold font-mono">
-                    ₹{Number(totalPayout).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+              </CardContent>
+            </Card>
+          </Link>
         </div>
       )}
 

@@ -1023,73 +1023,103 @@ export default function AdminTransactions() {
         </div>
       </div>
 
-      {/* Stats Bar */}
+      {/* Stats Bar — clickable to filter */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <Card className="border-border/50 bg-card/50">
-          <CardContent className="pt-4 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
-                <ArrowDownLeft className="w-4 h-4 text-primary" />
+        <button
+          type="button"
+          onClick={() => { setSmartFilter(null); setType(type === "deposit" ? "all" : "deposit"); setStatus("all"); setPage(1); }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xl"
+        >
+          <Card className={`group cursor-pointer bg-card/50 transition-all hover:border-primary/60 hover:bg-card/90 ${activeType === "deposit" && activeStatus === "all" ? "ring-2 ring-primary/60 border-primary/70" : "border-border/50"}`}>
+            <CardContent className="pt-4 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
+                  <ArrowDownLeft className="w-4 h-4 text-primary" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs text-muted-foreground">Deposit Volume</p>
+                  <p className="text-lg font-bold font-mono truncate">₹{(stats?.depositVolume ?? 0).toLocaleString()}</p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <p className="text-xs text-muted-foreground">Deposit Volume</p>
-                <p className="text-lg font-bold font-mono truncate">₹{(stats?.depositVolume ?? 0).toLocaleString()}</p>
+            </CardContent>
+          </Card>
+        </button>
+        <button
+          type="button"
+          onClick={() => { setSmartFilter(null); setType(type === "withdrawal" ? "all" : "withdrawal"); setStatus("all"); setPage(1); }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 rounded-xl"
+        >
+          <Card className={`group cursor-pointer bg-card/50 transition-all hover:border-violet-400/60 hover:bg-card/90 ${activeType === "withdrawal" && activeStatus === "all" ? "ring-2 ring-violet-400/60 border-violet-400/70" : "border-border/50"}`}>
+            <CardContent className="pt-4 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-violet-500/10 flex items-center justify-center flex-shrink-0">
+                  <ArrowUpRight className="w-4 h-4 text-violet-500" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs text-muted-foreground">Payout Volume</p>
+                  <p className="text-lg font-bold font-mono truncate">₹{(stats?.withdrawalVolume ?? 0).toLocaleString()}</p>
+                </div>
               </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-border/50 bg-card/50">
-          <CardContent className="pt-4 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-violet-500/10 flex items-center justify-center flex-shrink-0">
-                <ArrowUpRight className="w-4 h-4 text-violet-500" />
+            </CardContent>
+          </Card>
+        </button>
+        <button
+          type="button"
+          onClick={() => { setSmartFilter(null); setStatus(status === "success" ? "all" : "success"); setPage(1); }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-xl"
+        >
+          <Card className={`group cursor-pointer bg-card/50 transition-all hover:border-emerald-400/60 hover:bg-card/90 ${activeStatus === "success" ? "ring-2 ring-emerald-400/60 border-emerald-400/70" : "border-border/50"}`}>
+            <CardContent className="pt-4 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-emerald-500/10 flex items-center justify-center flex-shrink-0">
+                  <CheckCircle className="w-4 h-4 text-emerald-500" />
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Successful</p>
+                  <p className="text-lg font-bold tabular-nums">{stats?.successCount ?? 0}</p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <p className="text-xs text-muted-foreground">Payout Volume</p>
-                <p className="text-lg font-bold font-mono truncate">₹{(stats?.withdrawalVolume ?? 0).toLocaleString()}</p>
+            </CardContent>
+          </Card>
+        </button>
+        <button
+          type="button"
+          onClick={() => { setSmartFilter(null); setType("all"); setStatus("all"); setPage(1); }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded-xl"
+        >
+          <Card className={`group cursor-pointer bg-card/50 transition-all hover:border-sky-400/60 hover:bg-card/90 ${activeType === "all" && activeStatus === "all" ? "ring-2 ring-sky-400/60 border-sky-400/70" : "border-border/50"}`}>
+            <CardContent className="pt-4 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-sky-500/10 flex items-center justify-center flex-shrink-0">
+                  <Hash className="w-4 h-4 text-sky-500" />
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Total Count</p>
+                  <p className="text-lg font-bold tabular-nums">{data?.total ?? 0}</p>
+                </div>
               </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-border/50 bg-card/50">
-          <CardContent className="pt-4 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-emerald-500/10 flex items-center justify-center flex-shrink-0">
-                <CheckCircle className="w-4 h-4 text-emerald-500" />
+            </CardContent>
+          </Card>
+        </button>
+        <button
+          type="button"
+          onClick={() => { setSmartFilter(null); setStatus(status === "failed" ? "all" : "failed"); setPage(1); }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 rounded-xl"
+        >
+          <Card className={`group cursor-pointer bg-card/50 transition-all hover:border-rose-400/60 hover:bg-card/90 ${activeStatus === "failed" ? "ring-2 ring-rose-400/60 border-rose-400/70" : "border-border/50"}`}>
+            <CardContent className="pt-4 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-rose-500/10 flex items-center justify-center flex-shrink-0">
+                  <XCircle className="w-4 h-4 text-rose-500" />
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Failed</p>
+                  <p className="text-lg font-bold tabular-nums">{stats?.failedCount ?? 0}</p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Successful</p>
-                <p className="text-lg font-bold">{stats?.successCount ?? 0}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-border/50 bg-card/50">
-          <CardContent className="pt-4 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-sky-500/10 flex items-center justify-center flex-shrink-0">
-                <Hash className="w-4 h-4 text-sky-500" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Total Count</p>
-                <p className="text-lg font-bold">{data?.total ?? 0}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-border/50 bg-card/50">
-          <CardContent className="pt-4 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-rose-500/10 flex items-center justify-center flex-shrink-0">
-                <XCircle className="w-4 h-4 text-rose-500" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Failed</p>
-                <p className="text-lg font-bold">{stats?.failedCount ?? 0}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        </button>
       </div>
 
       {/* Smart Search Bar */}

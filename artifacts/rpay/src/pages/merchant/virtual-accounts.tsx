@@ -248,47 +248,70 @@ export default function MerchantVirtualAccounts() {
         </div>
       </div>
 
-      {/* Stats */}
+      {/* Stats — clickable to filter / drill down */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card>
-          <CardContent className="pt-5 pb-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs text-muted-foreground uppercase tracking-wide">Total Accounts</p>
-                <p className="text-2xl font-bold mt-1">{data?.total ?? 0}</p>
+        <button
+          type="button"
+          onClick={() => { setStatus("all"); localStorage.setItem("rasokart_last_status_va", "all"); setPage(1); }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xl"
+        >
+          <Card className={`cursor-pointer transition-all hover:border-primary/60 hover:bg-card/90 ${status === "all" ? "ring-2 ring-primary/60 border-primary/70" : ""}`}>
+            <CardContent className="pt-5 pb-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-muted-foreground uppercase tracking-wide">Total Accounts</p>
+                  <p className="text-2xl font-bold mt-1 tabular-nums">{data?.total ?? 0}</p>
+                </div>
+                <div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center">
+                  <Building2 className="w-5 h-5 text-primary" />
+                </div>
               </div>
-              <div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center">
-                <Building2 className="w-5 h-5 text-primary" />
+            </CardContent>
+          </Card>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            const next = status === "active" ? "all" : "active";
+            setStatus(next);
+            localStorage.setItem("rasokart_last_status_va", next);
+            setPage(1);
+          }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-xl"
+        >
+          <Card className={`cursor-pointer transition-all hover:border-emerald-400/60 hover:bg-card/90 ${status === "active" ? "ring-2 ring-emerald-400/60 border-emerald-400/70" : ""}`}>
+            <CardContent className="pt-5 pb-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-muted-foreground uppercase tracking-wide">Active</p>
+                  <p className="text-2xl font-bold mt-1 text-emerald-400 tabular-nums">{activeCount}</p>
+                </div>
+                <div className="w-10 h-10 bg-emerald-500/10 rounded-lg flex items-center justify-center">
+                  <TrendingUp className="w-5 h-5 text-emerald-400" />
+                </div>
               </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-5 pb-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs text-muted-foreground uppercase tracking-wide">Active</p>
-                <p className="text-2xl font-bold mt-1 text-emerald-400">{activeCount}</p>
+            </CardContent>
+          </Card>
+        </button>
+        <button
+          type="button"
+          onClick={() => { setStatus("all"); localStorage.setItem("rasokart_last_status_va", "all"); setPage(1); }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 rounded-xl"
+        >
+          <Card className="cursor-pointer transition-all hover:border-blue-400/60 hover:bg-card/90">
+            <CardContent className="pt-5 pb-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-muted-foreground uppercase tracking-wide">Total Balance</p>
+                  <p className="text-2xl font-bold mt-1 tabular-nums">₹{totalBalance.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</p>
+                </div>
+                <div className="w-10 h-10 bg-blue-500/10 rounded-lg flex items-center justify-center">
+                  <ArrowUpDown className="w-5 h-5 text-blue-400" />
+                </div>
               </div>
-              <div className="w-10 h-10 bg-emerald-500/10 rounded-lg flex items-center justify-center">
-                <TrendingUp className="w-5 h-5 text-emerald-400" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-5 pb-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs text-muted-foreground uppercase tracking-wide">Total Balance</p>
-                <p className="text-2xl font-bold mt-1">₹{totalBalance.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</p>
-              </div>
-              <div className="w-10 h-10 bg-blue-500/10 rounded-lg flex items-center justify-center">
-                <ArrowUpDown className="w-5 h-5 text-blue-400" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        </button>
       </div>
 
       {/* Table */}

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db, callbackLogsTable, qrCodesTable, apiKeysTable, merchantsTable, transactionsTable, qrPaymentEventsTable, webhooksTable, callbackLogAttemptsTable, systemSettingsTable, systemConfigTable, SYSTEM_CONFIG_KEYS, SYSTEM_CONFIG_DEFAULTS, credentialEventsTable, auditLogsTable } from "@workspace/db";
-import { eq, and, count, countDistinct, sql, gte, lte, isNull, like, asc, desc, gt } from "drizzle-orm";
+import { eq, and, count, countDistinct, sql, gte, lte, isNull, like, asc, desc, gt, notInArray } from "drizzle-orm";
 import { requireAuth, requireAdmin } from "../middlewares/auth";
 import { requireApiKey, verifyCallbackSignature } from "../middlewares/callbackAuth";
 import { logger } from "../lib/logger";
@@ -546,7 +546,7 @@ router.get("/:id/attempts", async (req, res) => {
 // GET /api/callbacks
 router.get("/", async (req, res) => {
   const user = (req as any).user;
-  const { status, merchantId, qrCodeId, signatureVerified, rejectionReason, eventType, dateFrom, dateTo, page = "1", limit = "20" } = req.query as Record<string, string>;
+  const { status, merchantId, qrCodeId, signatureVerified, rejectionReason, eventType, dateFrom, dateTo, liveOnly, page = "1", limit = "20" } = req.query as Record<string, string>;
   const pageNum = Math.max(1, parseInt(page));
   const limitNum = Math.min(100, Math.max(1, parseInt(limit)));
   const offset = (pageNum - 1) * limitNum;
@@ -554,9 +554,16 @@ router.get("/", async (req, res) => {
   const conditions = [];
   if (user.role !== "admin") {
     conditions.push(eq(callbackLogsTable.merchantId, user.merchantId!));
-  } else if (merchantId) {
-    const parsedMerchantId = parseInt(merchantId);
-    if (!isNaN(parsedMerchantId)) conditions.push(eq(callbackLogsTable.merchantId, parsedMerchantId));
+  } else {
+    if (merchantId) {
+      const parsedMerchantId = parseInt(merchantId);
+      if (!isNaN(parsedMerchantId)) conditions.push(eq(callbackLogsTable.merchantId, parsedMerchantId));
+    }
+    if (liveOnly === "true") {
+      // Matches apiMonitoring.ts live traffic scope: exclude test deliveries and seeded demo merchants.
+      conditions.push(eq(callbackLogsTable.isTest, false));
+      conditions.push(notInArray(callbackLogsTable.merchantId, [1, 2, 3, 80]));
+    }
   }
   if (status && status !== "all") conditions.push(eq(callbackLogsTable.status, status));
   if (qrCodeId) conditions.push(eq(callbackLogsTable.qrCodeId, parseInt(qrCodeId)));

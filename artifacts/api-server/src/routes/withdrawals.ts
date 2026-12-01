@@ -420,8 +420,20 @@ router.get("/", async (req, res) => {
   const conditions = [];
   if (!isAdmin) conditions.push(eq(withdrawalsTable.merchantId, user.merchantId!));
   if (status && status !== "all") conditions.push(eq(withdrawalsTable.status, status));
-  if (transferStatus && transferStatus !== "all")
-    conditions.push(eq(withdrawalsTable.transferStatus, transferStatus));
+  if (transferStatus && transferStatus !== "all") {
+    if (transferStatus === "PROCESSING") {
+      conditions.push(inArray(withdrawalsTable.transferStatus, ["INITIATED", "PENDING", "NOT_STARTED"]));
+    } else if (transferStatus === "LOCKED") {
+      conditions.push(notInArray(withdrawalsTable.transferStatus, ["SUCCESS", "FAILED", "REVERSED"]));
+    } else if (transferStatus === "FAILED_GROUP") {
+      conditions.push(inArray(withdrawalsTable.transferStatus, ["FAILED", "REVERSED"]));
+    } else if (transferStatus.includes(",")) {
+      const statuses = transferStatus.split(",").map(s => s.trim()).filter(Boolean);
+      if (statuses.length > 0) conditions.push(inArray(withdrawalsTable.transferStatus, statuses));
+    } else {
+      conditions.push(eq(withdrawalsTable.transferStatus, transferStatus));
+    }
+  }
   if (merchantId && isAdmin)
     conditions.push(eq(withdrawalsTable.merchantId, parseInt(merchantId)));
   if (isAdmin) {

@@ -567,58 +567,82 @@ export default function AdminDeposits() {
         <TabsContent value="manual" className="space-y-6 mt-0">
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="border-border/50 bg-card/50">
-          <CardContent className="pt-4 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
-                <ArrowDownLeft className="w-4 h-4 text-primary" />
+        <button
+          type="button"
+          onClick={() => { setSmartFilter(null); setStatus("all"); setPage(1); }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xl"
+        >
+          <Card className={`cursor-pointer bg-card/50 transition-all hover:border-primary/60 hover:bg-card/90 ${!activeStatus ? "ring-2 ring-primary/60 border-primary/70" : "border-border/50"}`}>
+            <CardContent className="pt-4 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+                  <ArrowDownLeft className="w-4 h-4 text-primary" />
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Total Volume</p>
+                  <p className="text-lg font-bold font-mono">₹{stats.totalAmount.toLocaleString()}</p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Total Volume</p>
-                <p className="text-lg font-bold font-mono">₹{stats.totalAmount.toLocaleString()}</p>
+            </CardContent>
+          </Card>
+        </button>
+        <button
+          type="button"
+          onClick={() => { setSmartFilter(null); setStatus(activeStatus === "pending" ? "all" : "pending"); setPage(1); }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-xl"
+        >
+          <Card className={`cursor-pointer bg-card/50 transition-all hover:border-amber-400/60 hover:bg-card/90 ${activeStatus === "pending" ? "ring-2 ring-amber-400/60 border-amber-400/70" : "border-border/50"}`}>
+            <CardContent className="pt-4 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-amber-500/10 flex items-center justify-center">
+                  <Clock className="w-4 h-4 text-amber-500" />
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Pending</p>
+                  <p className="text-lg font-bold tabular-nums">{stats.pending}</p>
+                </div>
               </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-border/50 bg-card/50">
-          <CardContent className="pt-4 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-amber-500/10 flex items-center justify-center">
-                <Clock className="w-4 h-4 text-amber-500" />
+            </CardContent>
+          </Card>
+        </button>
+        <button
+          type="button"
+          onClick={() => { setSmartFilter(null); setStatus(activeStatus === "success" ? "all" : "success"); setPage(1); }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-xl"
+        >
+          <Card className={`cursor-pointer bg-card/50 transition-all hover:border-emerald-400/60 hover:bg-card/90 ${activeStatus === "success" ? "ring-2 ring-emerald-400/60 border-emerald-400/70" : "border-border/50"}`}>
+            <CardContent className="pt-4 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-emerald-500/10 flex items-center justify-center">
+                  <CheckCircle className="w-4 h-4 text-emerald-500" />
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Successful</p>
+                  <p className="text-lg font-bold tabular-nums">{stats.success}</p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Pending</p>
-                <p className="text-lg font-bold">{stats.pending}</p>
+            </CardContent>
+          </Card>
+        </button>
+        <button
+          type="button"
+          onClick={() => { setSmartFilter(null); setStatus(activeStatus === "failed" ? "all" : "failed"); setPage(1); }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 rounded-xl"
+        >
+          <Card className={`cursor-pointer bg-card/50 transition-all hover:border-rose-400/60 hover:bg-card/90 ${activeStatus === "failed" ? "ring-2 ring-rose-400/60 border-rose-400/70" : "border-border/50"}`}>
+            <CardContent className="pt-4 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-rose-500/10 flex items-center justify-center">
+                  <XCircle className="w-4 h-4 text-rose-500" />
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Failed</p>
+                  <p className="text-lg font-bold tabular-nums">{stats.failed}</p>
+                </div>
               </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-border/50 bg-card/50">
-          <CardContent className="pt-4 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-emerald-500/10 flex items-center justify-center">
-                <CheckCircle className="w-4 h-4 text-emerald-500" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Successful</p>
-                <p className="text-lg font-bold">{stats.success}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-border/50 bg-card/50">
-          <CardContent className="pt-4 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-rose-500/10 flex items-center justify-center">
-                <XCircle className="w-4 h-4 text-rose-500" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Failed</p>
-                <p className="text-lg font-bold">{stats.failed}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        </button>
       </div>
 
       {status !== "all" && !hasSmartFilter && (
