@@ -47,6 +47,8 @@ import {
   providerProductsTable,
   supportTicketsTable,
   ticketRepliesTable,
+  cryptoAssetsTable,
+  cryptoProviderSettingsTable,
 } from "@workspace/db";
 import { ALL_PERMISSION_KEYS, LEGACY_KEY_MAP, ROLE_DEFAULT_PERMISSIONS, SUPER_ADMIN_ONLY_PERMISSIONS } from "./permissions";
 
@@ -2562,6 +2564,63 @@ export async function seed() {
   }
   } catch (cmsErr) {
     logger.warn({ err: cmsErr }, "cms_campaigns_seed_skipped — table may not exist yet, will retry on next start");
+  }
+
+  // ── Crypto Payments seed (default coins/networks + hybrid provider settings) ──
+  try {
+    const [assetCount] = await db.select({ c: count() }).from(cryptoAssetsTable);
+    if ((assetCount?.c ?? 0) === 0) {
+      await db.insert(cryptoAssetsTable).values([
+        {
+          symbol: "USDT", network: "TRC-20", name: "Tether USDT (TRON TRC-20)",
+          walletAddress: "", inrRate: "86.5000", minDeposit: "500", maxDeposit: "1000000",
+          minPayout: "500", maxPayout: "1000000", depositFeePct: "0.500", payoutFeePct: "0.750",
+          confirmationsRequired: 19, isEnabled: true, depositEnabled: true, payoutEnabled: true, sortOrder: 1,
+        },
+        {
+          symbol: "USDT", network: "BEP-20", name: "Tether USDT (BNB Smart Chain BEP-20)",
+          walletAddress: "", inrRate: "86.5000", minDeposit: "500", maxDeposit: "1000000",
+          minPayout: "500", maxPayout: "1000000", depositFeePct: "0.500", payoutFeePct: "0.750",
+          confirmationsRequired: 15, isEnabled: true, depositEnabled: true, payoutEnabled: true, sortOrder: 2,
+        },
+        {
+          symbol: "USDT", network: "ERC-20", name: "Tether USDT (Ethereum ERC-20)",
+          walletAddress: "", inrRate: "86.5000", minDeposit: "1000", maxDeposit: "1000000",
+          minPayout: "1000", maxPayout: "1000000", depositFeePct: "0.500", payoutFeePct: "1.000",
+          confirmationsRequired: 12, isEnabled: true, depositEnabled: true, payoutEnabled: true, sortOrder: 3,
+        },
+        {
+          symbol: "USDC", network: "ERC-20", name: "USD Coin (ERC-20)",
+          walletAddress: "", inrRate: "86.4000", minDeposit: "1000", maxDeposit: "1000000",
+          minPayout: "1000", maxPayout: "1000000", depositFeePct: "0.500", payoutFeePct: "1.000",
+          confirmationsRequired: 12, isEnabled: true, depositEnabled: true, payoutEnabled: true, sortOrder: 4,
+        },
+        {
+          symbol: "BTC", network: "Bitcoin", name: "Bitcoin (BTC)",
+          walletAddress: "", inrRate: "8200000.0000", minDeposit: "1000", maxDeposit: "2500000",
+          minPayout: "1000", maxPayout: "2500000", depositFeePct: "0.750", payoutFeePct: "1.000",
+          confirmationsRequired: 2, isEnabled: true, depositEnabled: true, payoutEnabled: true, sortOrder: 5,
+        },
+        {
+          symbol: "ETH", network: "Ethereum", name: "Ethereum (ETH)",
+          walletAddress: "", inrRate: "295000.0000", minDeposit: "1000", maxDeposit: "2500000",
+          minPayout: "1000", maxPayout: "2500000", depositFeePct: "0.750", payoutFeePct: "1.000",
+          confirmationsRequired: 12, isEnabled: true, depositEnabled: true, payoutEnabled: true, sortOrder: 6,
+        },
+      ]).onConflictDoNothing();
+      logger.info("crypto_assets_seeded");
+    }
+
+    await db.insert(cryptoProviderSettingsTable).values({
+      singletonKey: "default",
+      mode: "hybrid",
+      provider: "direct_wallet",
+      environment: "sandbox",
+      isEnabled: true,
+      autoCreditEnabled: false,
+    }).onConflictDoNothing();
+  } catch (cryptoErr) {
+    logger.warn({ err: cryptoErr }, "crypto_seed_skipped — table may not exist yet, will retry on next start");
   }
 
   // ── Support Tickets — demo tickets so the Support module isn't empty ────────

@@ -117,6 +117,7 @@ import { devHelperRouter } from "./devHelper";
 import platformConnectionsRouter from "./platformConnections";
 import portalSessionsRouter from "./portalSessions";
 import rudrarajCommandRouter from "./rudrarajCommand";
+import cryptoRouter from "./crypto";
 
 const router: IRouter = Router();
 
@@ -318,6 +319,7 @@ router.use("/agent/activate", agentActivateRouter);
 router.use("/platform-connections", platformConnectionsRouter);
 router.use("/portal-sessions", portalSessionsRouter);
 router.use("/rudraraj-command", rudrarajCommandRouter);
+router.use("/crypto", cryptoRouter);
 
 // Dev-only test support: OTP capture helper.
 // NEVER reachable in production — guarded both here and inside the handler.

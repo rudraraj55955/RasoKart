@@ -112,3 +112,4 @@ export * from "./merchantPortalTransactions";
 export * from "./whiteLabelTenants";
 
 export * from "./whiteLabelFinanceCommands";
+export * from "./crypto";
