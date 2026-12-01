@@ -3269,6 +3269,104 @@ async function runGuard(executor: GuardExecutor = db): Promise<void> {
     logger.info({ table: "merchant_portal_transactions" }, "schema_guard_table_created");
   });
 
+  // ── Crypto Payments module (crypto_assets, crypto_provider_settings, crypto_transactions) ─
+  await block("crypto_assets_table", async () => {
+    await exec.execute(sql`
+      CREATE TABLE IF NOT EXISTS crypto_assets (
+        id                     SERIAL PRIMARY KEY,
+        symbol                 TEXT NOT NULL,
+        network                TEXT NOT NULL,
+        name                   TEXT NOT NULL,
+        wallet_address         TEXT NOT NULL DEFAULT '',
+        qr_image_url           TEXT,
+        inr_rate               NUMERIC(18,4) NOT NULL DEFAULT 0,
+        min_deposit            NUMERIC(18,2) NOT NULL DEFAULT 500,
+        max_deposit            NUMERIC(18,2) NOT NULL DEFAULT 1000000,
+        min_payout             NUMERIC(18,2) NOT NULL DEFAULT 500,
+        max_payout             NUMERIC(18,2) NOT NULL DEFAULT 1000000,
+        deposit_fee_pct        NUMERIC(6,3) NOT NULL DEFAULT 0.500,
+        payout_fee_pct         NUMERIC(6,3) NOT NULL DEFAULT 0.750,
+        confirmations_required INTEGER NOT NULL DEFAULT 1,
+        is_enabled             BOOLEAN NOT NULL DEFAULT true,
+        deposit_enabled        BOOLEAN NOT NULL DEFAULT true,
+        payout_enabled         BOOLEAN NOT NULL DEFAULT true,
+        sort_order             INTEGER NOT NULL DEFAULT 0,
+        updated_by             INTEGER,
+        created_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (symbol, network)
+      )
+    `);
+    logger.info({ table: "crypto_assets" }, "schema_guard_table_created");
+  });
+
+  await block("crypto_provider_settings_table", async () => {
+    await exec.execute(sql`
+      CREATE TABLE IF NOT EXISTS crypto_provider_settings (
+        id                   SERIAL PRIMARY KEY,
+        singleton_key        TEXT NOT NULL DEFAULT 'default' UNIQUE,
+        mode                 TEXT NOT NULL DEFAULT 'hybrid',
+        provider             TEXT NOT NULL DEFAULT 'direct_wallet',
+        environment          TEXT NOT NULL DEFAULT 'sandbox',
+        api_key_encrypted    TEXT,
+        ipn_secret_encrypted TEXT,
+        webhook_url          TEXT,
+        is_enabled           BOOLEAN NOT NULL DEFAULT true,
+        auto_credit_enabled  BOOLEAN NOT NULL DEFAULT false,
+        updated_by           INTEGER,
+        created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await exec.execute(sql`ALTER TABLE crypto_provider_settings ADD COLUMN IF NOT EXISTS singleton_key TEXT NOT NULL DEFAULT 'default'`);
+    await exec.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS crypto_provider_settings_singleton_uniq ON crypto_provider_settings(singleton_key)`);
+    logger.info({ table: "crypto_provider_settings" }, "schema_guard_table_created");
+  });
+
+  await block("crypto_transactions_table", async () => {
+    await exec.execute(sql`
+      CREATE TABLE IF NOT EXISTS crypto_transactions (
+        id                  SERIAL PRIMARY KEY,
+        reference_id        TEXT NOT NULL UNIQUE,
+        idempotency_key     TEXT,
+        merchant_id         INTEGER NOT NULL REFERENCES merchants(id) ON DELETE CASCADE,
+        direction           TEXT NOT NULL,
+        asset_id            INTEGER REFERENCES crypto_assets(id) ON DELETE SET NULL,
+        symbol              TEXT NOT NULL,
+        network             TEXT NOT NULL,
+        crypto_amount       NUMERIC(24,8) NOT NULL,
+        inr_rate            NUMERIC(18,4) NOT NULL,
+        inr_amount          NUMERIC(18,2) NOT NULL,
+        fee_inr             NUMERIC(18,2) NOT NULL DEFAULT 0,
+        net_inr_amount      NUMERIC(18,2) NOT NULL,
+        destination_address TEXT NOT NULL,
+        sender_address      TEXT,
+        tx_hash             TEXT,
+        provider            TEXT NOT NULL DEFAULT 'direct_wallet',
+        provider_order_id   TEXT,
+        status              TEXT NOT NULL DEFAULT 'pending',
+        expires_at          TIMESTAMPTZ,
+        remarks             TEXT,
+        admin_notes         TEXT,
+        reviewed_by         INTEGER,
+        reviewed_at         TIMESTAMPTZ,
+        wallet_credited     BOOLEAN NOT NULL DEFAULT false,
+        wallet_debited      BOOLEAN NOT NULL DEFAULT false,
+        wallet_refunded     BOOLEAN NOT NULL DEFAULT false,
+        created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await exec.execute(sql`ALTER TABLE crypto_transactions ADD COLUMN IF NOT EXISTS idempotency_key TEXT`);
+    await exec.execute(sql`ALTER TABLE crypto_transactions ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ`);
+    await exec.execute(sql`CREATE INDEX IF NOT EXISTS crypto_txns_merchant_created_idx ON crypto_transactions(merchant_id, created_at)`);
+    await exec.execute(sql`CREATE INDEX IF NOT EXISTS crypto_txns_status_direction_idx ON crypto_transactions(status, direction)`);
+    await exec.execute(sql`CREATE INDEX IF NOT EXISTS crypto_txns_tx_hash_idx ON crypto_transactions(tx_hash)`);
+    await exec.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS crypto_txns_active_tx_hash_uniq ON crypto_transactions (LOWER(tx_hash)) WHERE tx_hash IS NOT NULL AND status NOT IN ('rejected', 'expired')`);
+    await exec.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS crypto_txns_merchant_idempotency_uniq ON crypto_transactions (merchant_id, idempotency_key) WHERE idempotency_key IS NOT NULL`);
+    logger.info({ table: "crypto_transactions" }, "schema_guard_table_created");
+  });
+
   _guardStatus = "pass";
   logger.info("schema_guard_completed");
 }
