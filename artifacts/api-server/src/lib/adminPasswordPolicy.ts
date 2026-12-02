@@ -9,9 +9,14 @@
  */
 
 export const BOOTSTRAP_ADMIN_EMAIL = "admin@rasokart.com";
+export const BCRYPT_HASH_RE = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
 
 export function isBootstrapAdminEmail(email: string): boolean {
   return email.trim().toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
+}
+
+export function isValidBcryptHash(hash: string | null | undefined): boolean {
+  return typeof hash === "string" && BCRYPT_HASH_RE.test(hash);
 }
 
 export function shouldPreserveCustomAdminPassword(row: {
@@ -19,10 +24,18 @@ export function shouldPreserveCustomAdminPassword(row: {
   passwordUpdatedAt?: Date | string | null;
 } | null | undefined): boolean {
   if (!row) return false;
-  return Boolean(row.passwordUpdatedAt && row.passwordHash && row.passwordHash.startsWith("$2"));
+  return Boolean(row.passwordUpdatedAt && isValidBcryptHash(row.passwordHash));
 }
 
-export function getBootstrapAdminPassword(): string {
-  const fromEnv = process.env.ADMIN_BOOTSTRAP_PASSWORD?.trim();
-  return fromEnv && fromEnv.length >= 10 ? fromEnv : "Admin@123456";
+export function getBootstrapAdminPassword(rawEnv: string | undefined = process.env.ADMIN_BOOTSTRAP_PASSWORD): string {
+  if (rawEnv === undefined || rawEnv === "") {
+    return "Admin@123456";
+  }
+  const trimmed = rawEnv.trim();
+  if (trimmed.length < 10) {
+    throw new Error(
+      "ADMIN_BOOTSTRAP_PASSWORD is set but invalid: must be at least 10 non-whitespace characters",
+    );
+  }
+  return trimmed;
 }

@@ -7,6 +7,7 @@ import { ensureSchemaGuard } from "./lib/schemaGuard";
 import {
   getBootstrapAdminPassword,
   isBootstrapAdminEmail,
+  isValidBcryptHash,
   shouldPreserveCustomAdminPassword,
 } from "./lib/adminPasswordPolicy";
 import {
@@ -272,9 +273,32 @@ export async function seed() {
   console.log("Plans seeded");
 
   // ── Users & Merchants ────────────────────────────────────────────────────
-  const adminHash = await bcrypt.hash(getBootstrapAdminPassword(), 10);
+  const bootstrapAdminPassword = getBootstrapAdminPassword();
+  const adminHash = await bcrypt.hash(bootstrapAdminPassword, 10);
   // Pre-compute once so the same hash is used in both insert and upsert update
   const merchantHash = await bcrypt.hash("Merchant@123456", 10);
+
+  const [existingAdmin] = await db
+    .select({
+      id: usersTable.id,
+      passwordHash: usersTable.passwordHash,
+      passwordUpdatedAt: usersTable.passwordUpdatedAt,
+    })
+    .from(usersTable)
+    .where(eq(usersTable.email, "admin@rasokart.com"))
+    .limit(1);
+
+  const existingMatchesBootstrap =
+    existingAdmin?.passwordHash && isValidBcryptHash(existingAdmin.passwordHash)
+      ? await bcrypt.compare(bootstrapAdminPassword, existingAdmin.passwordHash)
+      : false;
+  // If an existing unrotated admin's stored hash no longer matches the configured
+  // bootstrap password (e.g., ADMIN_BOOTSTRAP_PASSWORD was rotated), bump
+  // passwordUpdatedAt so previously issued Super Admin JWTs are invalidated.
+  const shouldInvalidateOldBootstrapTokens =
+    Boolean(existingAdmin) &&
+    !shouldPreserveCustomAdminPassword(existingAdmin) &&
+    !existingMatchesBootstrap;
 
   const [admin] = await db
     .insert(usersTable)
@@ -282,7 +306,10 @@ export async function seed() {
     .onConflictDoUpdate({
       target: usersTable.email,
       set: {
-        passwordHash: sql`CASE WHEN ${usersTable.passwordUpdatedAt} IS NOT NULL AND ${usersTable.passwordHash} LIKE '$2%' THEN ${usersTable.passwordHash} ELSE ${adminHash} END`,
+        passwordHash: sql`CASE WHEN (${usersTable.passwordUpdatedAt} IS NOT NULL AND ${usersTable.passwordHash} ~ '^\\$2[aby]\\$[0-9]{2}\\$[./A-Za-z0-9]{53}$') OR ${existingMatchesBootstrap} THEN ${usersTable.passwordHash} ELSE ${adminHash} END`,
+        passwordUpdatedAt: shouldInvalidateOldBootstrapTokens
+          ? sql`COALESCE(${usersTable.passwordUpdatedAt}, NOW())`
+          : sql`${usersTable.passwordUpdatedAt}`,
         name: "Super Admin",
         role: "admin",
         isActive: true,

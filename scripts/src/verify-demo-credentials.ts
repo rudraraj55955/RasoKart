@@ -58,11 +58,15 @@ async function run() {
       continue;
     }
     const isAdmin = cred.email.trim().toLowerCase() === "admin@rasokart.com";
-    const customAdminRotated =
-      isAdmin && Boolean(row.passwordUpdatedAt && row.passwordHash.startsWith("$2"));
+    const isValidBcrypt = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/.test(row.passwordHash);
+    const customAdminRotated = isAdmin && Boolean(row.passwordUpdatedAt && isValidBcrypt);
+    const rawAdminEnv = process.env.ADMIN_BOOTSTRAP_PASSWORD;
+    if (isAdmin && rawAdminEnv !== undefined && rawAdminEnv !== "" && rawAdminEnv.trim().length < 10) {
+      throw new Error("ADMIN_BOOTSTRAP_PASSWORD is set but invalid (must be at least 10 characters)");
+    }
     const expectedPassword =
-      isAdmin && process.env.ADMIN_BOOTSTRAP_PASSWORD && process.env.ADMIN_BOOTSTRAP_PASSWORD.trim().length >= 10
-        ? process.env.ADMIN_BOOTSTRAP_PASSWORD.trim()
+      isAdmin && rawAdminEnv !== undefined && rawAdminEnv !== ""
+        ? rawAdminEnv.trim()
         : cred.password;
     const passwordOk = customAdminRotated ? true : await bcrypt.compare(expectedPassword, row.passwordHash);
     const roleOk = row.role === cred.role;
