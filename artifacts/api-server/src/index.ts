@@ -35,6 +35,7 @@ import { initSignatureFailureAlertScheduler } from "./helpers/signatureFailureAl
 import { initGithubSyncLogCleanupScheduler, runGithubSyncLogCleanup } from "./helpers/githubSyncLogCleanupScheduler";
 import { resolveStaleOutageOnBoot } from "./helpers/smartRouter";
 import { markServerInitialized } from "./lib/startupState";
+import { startCryptoRateSyncScheduler } from "./services/cryptoRateSync";
 
 const rawPort = process.env["PORT"];
 
@@ -272,6 +273,7 @@ async function main() {
   // checks and returns 200 (or 503 degraded) instead of 503 "starting".
   markServerInitialized();
   startRudrarajHeartbeat();
+  startCryptoRateSyncScheduler();
   logger.info("Server fully initialised — startup probe will now return full health check");
 }
 

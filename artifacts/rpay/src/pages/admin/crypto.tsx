@@ -133,6 +133,8 @@ export default function AdminCrypto() {
     name: "",
     walletAddress: "",
     inrRate: "",
+    autoRateEnabled: true,
+    rateMarkupPct: "1.0",
     minDeposit: "500",
     maxDeposit: "1000000",
     minPayout: "500",
@@ -295,6 +297,18 @@ export default function AdminCrypto() {
     onError: (err: Error) => toast.error(err.message),
   });
 
+  const syncRatesMutation = useMutation({
+    mutationFn: () =>
+      cryptoFetch<{ source: string; updatedCount: number }>("/api/crypto/admin/sync-rates", {
+        method: "POST",
+      }),
+    onSuccess: (res) => {
+      toast.success(`Synced live INR rates for ${res.updatedCount} coins via ${res.source.toUpperCase()}`);
+      invalidateAll();
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
   function openEditAsset(asset: CryptoAsset) {
     setEditAsset(asset);
     setAssetForm({
@@ -303,6 +317,8 @@ export default function AdminCrypto() {
       name: asset.name,
       walletAddress: asset.walletAddress,
       inrRate: String(asset.inrRate),
+      autoRateEnabled: asset.autoRateEnabled ?? true,
+      rateMarkupPct: String(asset.rateMarkupPct ?? 1),
       minDeposit: String(asset.minDeposit),
       maxDeposit: String(asset.maxDeposit),
       minPayout: String(asset.minPayout),
@@ -323,6 +339,8 @@ export default function AdminCrypto() {
       name: "",
       walletAddress: "",
       inrRate: "",
+      autoRateEnabled: true,
+      rateMarkupPct: "1.0",
       minDeposit: "500",
       maxDeposit: "1000000",
       minPayout: "500",
@@ -445,10 +463,22 @@ export default function AdminCrypto() {
             Refresh
           </Button>
           {isSuperAdmin && (
-            <Button size="sm" onClick={openAddAsset}>
-              <Plus className="w-4 h-4 mr-1.5" />
-              Add Coin
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={syncRatesMutation.isPending}
+                onClick={() => syncRatesMutation.mutate()}
+                className="border-cyan-500/40 text-cyan-400 hover:bg-cyan-500/10"
+              >
+                <RefreshCw className={`w-4 h-4 mr-1.5 ${syncRatesMutation.isPending ? "animate-spin" : ""}`} />
+                {syncRatesMutation.isPending ? "Syncing…" : "Sync Live Rates"}
+              </Button>
+              <Button size="sm" onClick={openAddAsset}>
+                <Plus className="w-4 h-4 mr-1.5" />
+                Add Coin
+              </Button>
+            </>
           )}
         </div>
       </div>
@@ -824,7 +854,12 @@ export default function AdminCrypto() {
                   <CardContent className="space-y-3 text-xs">
                     <div className="grid grid-cols-2 gap-2 rounded-lg bg-background/60 p-3 border border-border/50">
                       <div>
-                        <div className="text-muted-foreground text-[11px]">INR Exchange Rate</div>
+                        <div className="text-muted-foreground text-[11px] flex items-center gap-1">
+                          <span>INR Rate</span>
+                          <span className="text-[10px] font-mono text-cyan-400/80">
+                            ({asset.autoRateEnabled ? `${asset.rateSource} +${asset.rateMarkupPct}%` : "manual"})
+                          </span>
+                        </div>
                         <div className="font-bold text-sm tabular-nums text-cyan-400">
                           ₹{asset.inrRate.toLocaleString("en-IN")}
                         </div>
@@ -1060,21 +1095,61 @@ export default function AdminCrypto() {
                 />
               </div>
 
-              <div className="flex items-center justify-between rounded-lg border border-border/60 p-3.5 opacity-80">
+              <div className="rounded-lg border border-cyan-500/30 bg-cyan-950/15 p-3.5 space-y-2 text-xs">
+                <div className="font-semibold text-cyan-400">HMAC-Signed IPN Webhook Endpoints</div>
+                <p className="text-muted-foreground text-[11px]">
+                  Paste the matching URL into your provider dashboard so verified deposits auto-credit merchant wallets:
+                </p>
+                <div className="space-y-1.5">
+                  {[
+                    { label: "NOWPayments IPN", url: "https://rasokart.com/api/crypto/webhooks/nowpayments" },
+                    { label: "CoinPayments IPN", url: "https://rasokart.com/api/crypto/webhooks/coinpayments" },
+                  ].map((ep) => (
+                    <div key={ep.label} className="flex items-center justify-between gap-2 bg-background/70 rounded px-2.5 py-1.5 border border-border/50">
+                      <span className="text-[11px] font-medium shrink-0">{ep.label}:</span>
+                      <code className="font-mono text-[11px] text-cyan-300 truncate flex-1">{ep.url}</code>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-6 w-6 shrink-0"
+                        onClick={() => copyToClipboard(ep.url, ep.label)}
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between rounded-lg border border-border/60 p-3.5">
                 <div>
                   <div className="flex items-center gap-2">
-                    <Label className="text-sm font-medium">Auto-Credit Verified Webhook Deposits</Label>
-                    <Badge variant="outline" className="text-[10px]">
-                      Coming Soon
+                    <Label className="text-sm font-medium">Auto-Credit Verified IPN Webhook Deposits</Label>
+                    <Badge
+                      variant="outline"
+                      className={
+                        providerForm.autoCreditEnabled
+                          ? "text-[10px] border-emerald-500/30 text-emerald-400"
+                          : "text-[10px]"
+                      }
+                    >
+                      {providerForm.autoCreditEnabled ? "Live Auto-Credit" : "Manual TXID Review"}
                     </Badge>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Manual TXID verification is enforced for all deposits until provider IPN webhooks are activated
+                    Automatically credits merchant INR wallet when HMAC-SHA512 verified provider IPN confirms payment
+                    (requires NOWPayments or CoinPayments + IPN Secret)
                   </p>
                 </div>
                 <Switch
-                  disabled
-                  checked={false}
+                  disabled={
+                    !isSuperAdmin ||
+                    providerForm.provider === "direct_wallet" ||
+                    (!providerSettings?.hasIpnSecret && !providerForm.ipnSecret.trim())
+                  }
+                  checked={providerForm.autoCreditEnabled}
+                  onCheckedChange={(v) => setProviderForm((f) => ({ ...f, autoCreditEnabled: v }))}
                 />
               </div>
 
@@ -1082,7 +1157,7 @@ export default function AdminCrypto() {
                 <div className="flex justify-end pt-2">
                   <Button
                     disabled={updateSettingsMutation.isPending}
-                    onClick={() => updateSettingsMutation.mutate({ ...providerForm, autoCreditEnabled: false })}
+                    onClick={() => updateSettingsMutation.mutate(providerForm)}
                   >
                     {updateSettingsMutation.isPending ? "Saving…" : "Save Gateway Settings"}
                   </Button>
@@ -1313,6 +1388,24 @@ export default function AdminCrypto() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
+                <Label className="text-xs">Live Rate Spread / Markup (%)</Label>
+                <Input
+                  type="number"
+                  step="0.05"
+                  value={assetForm.rateMarkupPct}
+                  onChange={(e) => setAssetForm((f) => ({ ...f, rateMarkupPct: e.target.value }))}
+                />
+              </div>
+              <div className="flex items-end">
+                <label className="flex items-center justify-between w-full rounded-lg border border-border/60 px-3 py-2 text-xs h-10">
+                  <span>Auto-Sync Live Market Rate</span>
+                  <Switch
+                    checked={assetForm.autoRateEnabled}
+                    onCheckedChange={(v) => setAssetForm((f) => ({ ...f, autoRateEnabled: v }))}
+                  />
+                </label>
+              </div>
+              <div className="space-y-1.5">
                 <Label className="text-xs">Min Deposit (₹)</Label>
                 <Input
                   type="number"
@@ -1408,6 +1501,8 @@ export default function AdminCrypto() {
                   name: assetForm.name,
                   walletAddress: assetForm.walletAddress,
                   inrRate: Number(assetForm.inrRate),
+                  autoRateEnabled: assetForm.autoRateEnabled,
+                  rateMarkupPct: Number(assetForm.rateMarkupPct),
                   minDeposit: Number(assetForm.minDeposit),
                   maxDeposit: Number(assetForm.maxDeposit),
                   minPayout: Number(assetForm.minPayout),

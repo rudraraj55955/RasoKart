@@ -118,6 +118,8 @@ import platformConnectionsRouter from "./platformConnections";
 import portalSessionsRouter from "./portalSessions";
 import rudrarajCommandRouter from "./rudrarajCommand";
 import cryptoRouter from "./crypto";
+import cryptoWebhookRouter from "./cryptoWebhook";
+import cryptoPublicRouter from "./cryptoPublic";
 
 const router: IRouter = Router();
 
@@ -319,6 +321,9 @@ router.use("/agent/activate", agentActivateRouter);
 router.use("/platform-connections", platformConnectionsRouter);
 router.use("/portal-sessions", portalSessionsRouter);
 router.use("/rudraraj-command", rudrarajCommandRouter);
+// Public HMAC-signed crypto IPN webhooks + hosted crypto checkout links (must be before JWT-guarded /crypto)
+router.use("/crypto/webhooks", cryptoWebhookRouter);
+router.use("/public/crypto", cryptoPublicRouter);
 router.use("/crypto", cryptoRouter);
 
 // Dev-only test support: OTP capture helper.

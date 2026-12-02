@@ -10,6 +10,10 @@ export interface CryptoAsset {
   walletAddress: string;
   qrImageUrl: string | null;
   inrRate: number;
+  autoRateEnabled: boolean;
+  rateMarkupPct: number;
+  lastRateSyncedAt: string | null;
+  rateSource: string;
   minDeposit: number;
   maxDeposit: number;
   minPayout: number;
@@ -90,6 +94,25 @@ export interface CryptoMerchantSummary {
   pendingPayouts: number;
   completedCount: number;
   rejectedCount: number;
+}
+
+export interface CryptoPaymentLink {
+  id: number;
+  slug: string;
+  merchantId: number;
+  title: string;
+  description: string | null;
+  amountInr: number | null;
+  customerName: string | null;
+  customerEmail: string | null;
+  allowedSymbols: string | null;
+  isSingleUse: boolean;
+  status: "active" | "paused" | "paid" | "expired";
+  usageCount: number;
+  totalCollectedInr: number;
+  expiresAt: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export async function cryptoFetch<T>(

@@ -17,8 +17,14 @@ import {
   CheckCircle2,
   AlertTriangle,
   Wallet,
+  Link2,
+  Plus,
+  Pause,
+  Play,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -57,6 +63,7 @@ import {
   type CryptoAsset,
   type CryptoTransaction,
   type CryptoMerchantSummary,
+  type CryptoPaymentLink,
 } from "@/lib/crypto-helpers";
 
 function statusBadge(status: CryptoTransaction["status"]) {
@@ -126,6 +133,15 @@ export default function MerchantCrypto() {
   // Submit TXID modal from table row
   const [txSubmitTarget, setTxSubmitTarget] = useState<CryptoTransaction | null>(null);
 
+  // Payment Links state
+  const [activeTab, setActiveTab] = useState<"transactions" | "links">("transactions");
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
+  const [linkTitle, setLinkTitle] = useState("");
+  const [linkDescription, setLinkDescription] = useState("");
+  const [linkAmountInr, setLinkAmountInr] = useState("");
+  const [linkSingleUse, setLinkSingleUse] = useState(false);
+  const [linkExpiresHours, setLinkExpiresHours] = useState("72");
+
   const { data: assetsData } = useQuery<{
     enabled: boolean;
     mode: string;
@@ -181,7 +197,53 @@ export default function MerchantCrypto() {
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ["/api/crypto/summary"] });
     queryClient.invalidateQueries({ queryKey: ["/api/crypto/transactions"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/crypto/payment-links"] });
   };
+
+  const { data: linksRes, isLoading: linksLoading } = useQuery<{ links: CryptoPaymentLink[] }>({
+    queryKey: ["/api/crypto/payment-links"],
+    queryFn: () => cryptoFetch<{ links: CryptoPaymentLink[] }>("/api/crypto/payment-links"),
+  });
+  const paymentLinks = linksRes?.links ?? [];
+
+  const createLinkMutation = useMutation({
+    mutationFn: () =>
+      cryptoFetch<{ link: CryptoPaymentLink }>("/api/crypto/payment-links", {
+        method: "POST",
+        body: JSON.stringify({
+          title: linkTitle.trim(),
+          description: linkDescription.trim() || undefined,
+          amountInr: linkAmountInr.trim() ? Number(linkAmountInr) : null,
+          isSingleUse: linkSingleUse,
+          expiresInHours: linkExpiresHours.trim() ? Number(linkExpiresHours) : null,
+        }),
+      }),
+    onSuccess: (res) => {
+      const url = `${window.location.origin}/crypto-pay/${res.link.slug}`;
+      copyToClipboard(url, "Crypto payment link");
+      setLinkDialogOpen(false);
+      setLinkTitle("");
+      setLinkDescription("");
+      setLinkAmountInr("");
+      setLinkSingleUse(false);
+      setActiveTab("links");
+      invalidateAll();
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const toggleLinkMutation = useMutation({
+    mutationFn: ({ id, status }: { id: number; status: "active" | "paused" }) =>
+      cryptoFetch<{ link: CryptoPaymentLink }>(`/api/crypto/payment-links/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      }),
+    onSuccess: () => {
+      toast.success("Payment link updated");
+      invalidateAll();
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
 
   const selectedDepositAsset =
     depositAssets.find((a) => String(a.id) === depositAssetId) ?? depositAssets[0] ?? null;
@@ -295,6 +357,7 @@ export default function MerchantCrypto() {
   });
 
   function applyKpiFilter(dir: string, st: string) {
+    setActiveTab("transactions");
     setDirectionFilter(dir);
     setStatusFilter(st);
     setPage(1);
@@ -368,6 +431,16 @@ export default function MerchantCrypto() {
           >
             <RefreshCw className="w-4 h-4 mr-1.5" />
             Refresh
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!cryptoEnabled}
+            className="border-cyan-500/40 text-cyan-400 hover:bg-cyan-500/10"
+            onClick={() => setLinkDialogOpen(true)}
+          >
+            <Link2 className="w-4 h-4 mr-1.5" />
+            Create Payment Link
           </Button>
           <Button
             size="sm"
@@ -461,6 +534,24 @@ export default function MerchantCrypto() {
         </div>
       )}
 
+      {/* Main Tabs: Transactions & Shareable Payment Links */}
+      <Tabs
+        value={activeTab}
+        onValueChange={(v) => setActiveTab(v as "transactions" | "links")}
+        className="space-y-4"
+      >
+        <TabsList className="grid w-full sm:w-auto sm:inline-grid grid-cols-2">
+          <TabsTrigger value="transactions" className="gap-1.5">
+            <Coins className="w-4 h-4" />
+            Transactions
+          </TabsTrigger>
+          <TabsTrigger value="links" className="gap-1.5">
+            <Link2 className="w-4 h-4" />
+            Crypto Payment Links ({paymentLinks.length})
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="transactions">
       {/* History Table Card */}
       <Card className="border-border/60">
         <CardContent className="pt-5 space-y-4">
@@ -711,6 +802,205 @@ export default function MerchantCrypto() {
           )}
         </CardContent>
       </Card>
+        </TabsContent>
+
+        <TabsContent value="links">
+          <Card className="border-border/60">
+            <CardContent className="pt-5 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold">Hosted Crypto Payment Links</h2>
+                  <p className="text-xs text-muted-foreground">
+                    Share a hosted checkout link with customers so they can pay in USDT, USDC, BTC, or ETH directly into your INR wallet.
+                  </p>
+                </div>
+                <Button size="sm" disabled={!cryptoEnabled} onClick={() => setLinkDialogOpen(true)}>
+                  <Plus className="w-4 h-4 mr-1.5" />
+                  New Link
+                </Button>
+              </div>
+
+              <div className="rounded-lg border border-border/60 overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Title &amp; Link</TableHead>
+                      <TableHead>Amount</TableHead>
+                      <TableHead>Usage / Collected</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {linksLoading ? (
+                      <TableRow>
+                        <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
+                          Loading crypto payment links…
+                        </TableCell>
+                      </TableRow>
+                    ) : paymentLinks.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
+                          No crypto payment links yet. Click <strong>New Link</strong> to create your first hosted crypto checkout link.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      paymentLinks.map((lnk) => {
+                        const checkoutUrl = `${window.location.origin}/crypto-pay/${lnk.slug}`;
+                        return (
+                          <TableRow key={lnk.id}>
+                            <TableCell>
+                              <div className="font-medium text-sm">{lnk.title}</div>
+                              <div className="font-mono text-[11px] text-cyan-400">{`/crypto-pay/${lnk.slug}`}</div>
+                            </TableCell>
+                            <TableCell className="tabular-nums text-xs">
+                              {lnk.amountInr != null ? formatInr(lnk.amountInr) : "Customer enters INR"}
+                              {lnk.isSingleUse && (
+                                <div className="text-[10px] text-muted-foreground">Single-use</div>
+                              )}
+                            </TableCell>
+                            <TableCell className="tabular-nums text-xs">
+                              <div>{lnk.usageCount} paid</div>
+                              <div className="text-emerald-400 font-semibold">{formatInr(lnk.totalCollectedInr)}</div>
+                            </TableCell>
+                            <TableCell>
+                              <Badge
+                                className={
+                                  lnk.status === "active"
+                                    ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                                    : lnk.status === "paid"
+                                    ? "bg-sky-500/15 text-sky-400 border-sky-500/30"
+                                    : "bg-amber-500/15 text-amber-400 border-amber-500/30"
+                                }
+                              >
+                                {lnk.status}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-right whitespace-nowrap">
+                              <div className="flex items-center justify-end gap-1.5">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 px-2 text-xs"
+                                  onClick={() => copyToClipboard(checkoutUrl, "Checkout link")}
+                                >
+                                  <Copy className="w-3.5 h-3.5 mr-1" />
+                                  Copy
+                                </Button>
+                                <a
+                                  href={checkoutUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center justify-center h-7 px-2 rounded-md border border-border text-xs hover:bg-accent"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
+                                {(lnk.status === "active" || lnk.status === "paused") && (
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="h-7 px-2 text-xs"
+                                    disabled={toggleLinkMutation.isPending}
+                                    onClick={() =>
+                                      toggleLinkMutation.mutate({
+                                        id: lnk.id,
+                                        status: lnk.status === "active" ? "paused" : "active",
+                                      })
+                                    }
+                                  >
+                                    {lnk.status === "active" ? (
+                                      <Pause className="w-3.5 h-3.5 text-amber-400" />
+                                    ) : (
+                                      <Play className="w-3.5 h-3.5 text-emerald-400" />
+                                    )}
+                                  </Button>
+                                )}
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+
+      {/* CREATE CRYPTO PAYMENT LINK DIALOG */}
+      <Dialog open={linkDialogOpen} onOpenChange={setLinkDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Link2 className="w-5 h-5 text-cyan-400" />
+              Create Crypto Payment Link
+            </DialogTitle>
+            <DialogDescription>
+              Generate a shareable checkout link where your customer can pay in USDT, USDC, BTC, or ETH.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3.5 py-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs">Title / Invoice Label *</Label>
+              <Input
+                value={linkTitle}
+                onChange={(e) => setLinkTitle(e.target.value)}
+                placeholder="e.g. Invoice #1042 or Consultation Fee"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Fixed Amount in INR (Leave blank for customer-entered)</Label>
+              <Input
+                type="number"
+                step="any"
+                value={linkAmountInr}
+                onChange={(e) => setLinkAmountInr(e.target.value)}
+                placeholder="Optional — e.g. 5000"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Description (Optional)</Label>
+              <Textarea
+                rows={2}
+                value={linkDescription}
+                onChange={(e) => setLinkDescription(e.target.value)}
+                placeholder="Notes shown to payer on checkout…"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs">Expires In (Hours)</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  value={linkExpiresHours}
+                  onChange={(e) => setLinkExpiresHours(e.target.value)}
+                  placeholder="72 (blank = no expiry)"
+                />
+              </div>
+              <div className="flex items-end">
+                <label className="flex items-center justify-between w-full rounded-lg border border-border/60 px-3 py-2 text-xs h-10">
+                  <span>Single-Use Link</span>
+                  <Switch checked={linkSingleUse} onCheckedChange={setLinkSingleUse} />
+                </label>
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setLinkDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={createLinkMutation.isPending || !linkTitle.trim()}
+              onClick={() => createLinkMutation.mutate()}
+            >
+              {createLinkMutation.isPending ? "Creating…" : "Create & Copy Link"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* RECEIVE CRYPTO (DEPOSIT) DIALOG */}
       <Dialog
