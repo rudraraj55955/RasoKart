@@ -21,6 +21,10 @@ export const cryptoAssetsTable = pgTable(
     walletAddress: text("wallet_address").notNull().default(""),
     qrImageUrl: text("qr_image_url"),
     inrRate: numeric("inr_rate", { precision: 18, scale: 4 }).notNull().default("0"),
+    autoRateEnabled: boolean("auto_rate_enabled").notNull().default(true),
+    rateMarkupPct: numeric("rate_markup_pct", { precision: 6, scale: 3 }).notNull().default("1.000"),
+    lastRateSyncedAt: timestamp("last_rate_synced_at", { withTimezone: true }),
+    rateSource: text("rate_source").notNull().default("manual"),
     minDeposit: numeric("min_deposit", { precision: 18, scale: 2 }).notNull().default("500"),
     maxDeposit: numeric("max_deposit", { precision: 18, scale: 2 }).notNull().default("1000000"),
     minPayout: numeric("min_payout", { precision: 18, scale: 2 }).notNull().default("500"),
@@ -57,6 +61,32 @@ export const cryptoProviderSettingsTable = pgTable("crypto_provider_settings", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });
 
+export const cryptoPaymentLinksTable = pgTable(
+  "crypto_payment_links",
+  {
+    id: serial("id").primaryKey(),
+    slug: text("slug").notNull().unique(),
+    merchantId: integer("merchant_id").notNull().references(() => merchantsTable.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    description: text("description"),
+    amountInr: numeric("amount_inr", { precision: 18, scale: 2 }),
+    customerName: text("customer_name"),
+    customerEmail: text("customer_email"),
+    allowedSymbols: text("allowed_symbols"),
+    isSingleUse: boolean("is_single_use").notNull().default(false),
+    status: text("status").notNull().default("active"), // active | paused | paid | expired
+    usageCount: integer("usage_count").notNull().default(0),
+    totalCollectedInr: numeric("total_collected_inr", { precision: 18, scale: 2 }).notNull().default("0"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("crypto_links_merchant_created_idx").on(table.merchantId, table.createdAt),
+    index("crypto_links_status_idx").on(table.status),
+  ]
+);
+
 export const cryptoTransactionsTable = pgTable(
   "crypto_transactions",
   {
@@ -64,6 +94,8 @@ export const cryptoTransactionsTable = pgTable(
     referenceId: text("reference_id").notNull().unique(),
     idempotencyKey: text("idempotency_key"),
     merchantId: integer("merchant_id").notNull().references(() => merchantsTable.id, { onDelete: "cascade" }),
+    paymentLinkId: integer("payment_link_id").references(() => cryptoPaymentLinksTable.id, { onDelete: "set null" }),
+    publicToken: text("public_token").unique(),
     direction: text("direction").notNull(), // deposit | payout
     assetId: integer("asset_id").references(() => cryptoAssetsTable.id, { onDelete: "set null" }),
     symbol: text("symbol").notNull(),
@@ -99,4 +131,5 @@ export const cryptoTransactionsTable = pgTable(
 
 export type CryptoAsset = typeof cryptoAssetsTable.$inferSelect;
 export type CryptoProviderSettings = typeof cryptoProviderSettingsTable.$inferSelect;
+export type CryptoPaymentLink = typeof cryptoPaymentLinksTable.$inferSelect;
 export type CryptoTransaction = typeof cryptoTransactionsTable.$inferSelect;
