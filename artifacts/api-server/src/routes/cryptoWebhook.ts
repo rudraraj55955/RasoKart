@@ -137,12 +137,35 @@ async function settleVerifiedWebhookDeposit(params: {
         return { statusCode: 410, body: { error: "Deposit quote expired before confirmation" } };
       }
 
+      if (raw.payment_link_id) {
+        const linkId = Number(raw.payment_link_id);
+        const lockedLinks = await tx.execute(
+          sql`SELECT id, is_single_use, usage_count, status FROM crypto_payment_links WHERE id = ${linkId} FOR UPDATE`,
+        );
+        const lockedLink = lockedLinks.rows?.[0] as Record<string, any> | undefined;
+        if (lockedLink && lockedLink.is_single_use && Number(lockedLink.usage_count ?? 0) >= 1) {
+          return { statusCode: 409, body: { error: "Single-use payment link has already been settled" } };
+        }
+      }
+
       const id = Number(raw.id);
       const merchantId = Number(raw.merchant_id);
       const inrAmount = num(raw.inr_amount);
       const feeInr = num(raw.fee_inr);
       const netInrAmount = num(raw.net_inr_amount);
       const network = String(raw.network);
+
+      // Atomically guard single-use payment links against double-settlement
+      if (raw.payment_link_id) {
+        const linkId = Number(raw.payment_link_id);
+        const linkLocked = await tx.execute(
+          sql`SELECT id, is_single_use, status, usage_count FROM crypto_payment_links WHERE id = ${linkId} FOR UPDATE`,
+        );
+        const lnk = linkLocked.rows?.[0] as Record<string, any> | undefined;
+        if (lnk && lnk.is_single_use && (lnk.status === "paid" || Number(lnk.usage_count) > 0)) {
+          return { statusCode: 409, body: { error: "Single-use payment link has already been settled" } };
+        }
+      }
 
       await tx.insert(merchantWalletsTable).values({ merchantId }).onConflictDoNothing();
       const wRows = await tx.execute(
@@ -248,8 +271,18 @@ async function loadVerifiedIpnSecret(expectedProvider: "nowpayments" | "coinpaym
   if (!settings || !settings.isEnabled) {
     return { ok: false, statusCode: 403, error: "Crypto payments are disabled" };
   }
+  if (settings.environment !== "live") {
+    return { ok: false, statusCode: 403, error: "Automatic wallet credit via IPN webhook is restricted to the live environment" };
+  }
   if (!settings.autoCreditEnabled) {
     return { ok: false, statusCode: 403, error: "Auto-credit webhook is disabled in Gateway Settings" };
+  }
+  if (settings.environment !== "live") {
+    return {
+      ok: false,
+      statusCode: 403,
+      error: "Auto-credit webhook settlement is only permitted in live environment; sandbox callbacks cannot credit real wallets",
+    };
   }
   if (settings.provider !== expectedProvider) {
     return { ok: false, statusCode: 403, error: `Active crypto provider is "${settings.provider}", not "${expectedProvider}"` };

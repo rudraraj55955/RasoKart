@@ -1138,17 +1138,23 @@ export default function AdminCrypto() {
                     </Badge>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Automatically credits merchant INR wallet when HMAC-SHA512 verified provider IPN confirms payment
-                    (requires NOWPayments or CoinPayments + IPN Secret)
+                    Automatically credits merchant INR wallet when HMAC-SHA512 verified NOWPayments IPN confirms payment
+                    (requires Live / Mainnet environment + NOWPayments API Key &amp; IPN Secret)
                   </p>
                 </div>
                 <Switch
                   disabled={
                     !isSuperAdmin ||
-                    providerForm.provider === "direct_wallet" ||
+                    providerForm.provider !== "nowpayments" ||
+                    providerForm.environment !== "live" ||
+                    (!providerSettings?.hasApiKey && !providerForm.apiKey.trim()) ||
                     (!providerSettings?.hasIpnSecret && !providerForm.ipnSecret.trim())
                   }
-                  checked={providerForm.autoCreditEnabled}
+                  checked={
+                    providerForm.autoCreditEnabled &&
+                    providerForm.provider === "nowpayments" &&
+                    providerForm.environment === "live"
+                  }
                   onCheckedChange={(v) => setProviderForm((f) => ({ ...f, autoCreditEnabled: v }))}
                 />
               </div>

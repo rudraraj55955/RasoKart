@@ -55,7 +55,9 @@ export function computeBinanceInrPrices(
   }
   for (const sym of Object.keys(COINGECKO_SYMBOL_TO_ID)) {
     if (sym === "USDT") continue;
-    const pairPrice = map.get(`${sym}USDT`);
+    const pairPrice =
+      map.get(`${sym}USDT`) ??
+      (sym === "MATIC" ? map.get("POLUSDT") : sym === "POL" ? map.get("MATICUSDT") : undefined);
     if (pairPrice && pairPrice > 0) {
       out[sym] = Math.round(pairPrice * usdtInr * 10000) / 10000;
     }
@@ -115,6 +117,7 @@ export async function fetchLiveSpotInrRates(): Promise<{
     "TRXUSDT",
     "SOLUSDT",
     "BNBUSDT",
+    "POLUSDT",
     "LTCUSDT",
     "XRPUSDT",
     "DOGEUSDT",

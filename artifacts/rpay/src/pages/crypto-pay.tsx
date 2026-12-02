@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useParams } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { QRCodeCanvas } from "qrcode.react";
@@ -74,13 +74,53 @@ export default function CryptoPayPage() {
   const params = useParams<{ slug: string }>();
   const slug = params.slug ?? "";
 
+  const storageKey = slug ? `rasokart_crypto_order_${slug}` : "";
   const [selectedAssetId, setSelectedAssetId] = useState<number | null>(null);
   const [customInr, setCustomInr] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
+  const [activeToken, setActiveToken] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    const fromUrl = new URLSearchParams(window.location.search).get("order")?.trim();
+    if (fromUrl && /^[a-f0-9]{48}$/.test(fromUrl)) return fromUrl;
+    if (!slug) return null;
+    try {
+      const raw = localStorage.getItem(`rasokart_crypto_order_${slug}`);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as { token?: string; expiresAt?: string | null };
+      if (parsed.token && /^[a-f0-9]{48}$/.test(parsed.token)) {
+        if (!parsed.expiresAt || new Date(parsed.expiresAt).getTime() > Date.now() - 24 * 3600 * 1000) {
+          return parsed.token;
+        }
+      }
+    } catch {}
+    return null;
+  });
   const [activeOrder, setActiveOrder] = useState<PublicOrder | null>(null);
   const [txHash, setTxHash] = useState("");
   const [senderAddress, setSenderAddress] = useState("");
+
+  function persistOrderToken(token: string | null, expiresAt?: string | null) {
+    setActiveToken(token);
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (token) {
+      url.searchParams.set("order", token);
+      if (storageKey) {
+        try {
+          localStorage.setItem(storageKey, JSON.stringify({ token, expiresAt: expiresAt ?? null }));
+        } catch {}
+      }
+    } else {
+      url.searchParams.delete("order");
+      if (storageKey) {
+        try {
+          localStorage.removeItem(storageKey);
+        } catch {}
+      }
+    }
+    window.history.replaceState({}, "", url.toString());
+  }
 
   const { data, isLoading, error } = useQuery<PublicLinkResponse>({
     queryKey: ["/api/public/crypto/links", slug],
@@ -88,18 +128,26 @@ export default function CryptoPayPage() {
     queryFn: () => cryptoFetch<PublicLinkResponse>(`/api/public/crypto/links/${encodeURIComponent(slug)}`),
   });
 
-  const { data: polledOrder, refetch: refetchOrder } = useQuery<{ order: PublicOrder }>({
-    queryKey: ["/api/public/crypto/orders", activeOrder?.publicToken],
-    enabled: Boolean(activeOrder?.publicToken),
+  const resolvedToken = activeOrder?.publicToken ?? activeToken;
+
+  const { data: polledOrder, refetch: refetchOrder, isError: orderLookupFailed } = useQuery<{ order: PublicOrder }>({
+    queryKey: ["/api/public/crypto/orders", resolvedToken],
+    enabled: Boolean(resolvedToken),
     refetchInterval: (q) => {
       const st = q.state.data?.order?.status;
       return st === "completed" || st === "rejected" || st === "expired" ? false : 10_000;
     },
     queryFn: () =>
       cryptoFetch<{ order: PublicOrder }>(
-        `/api/public/crypto/orders/${encodeURIComponent(activeOrder!.publicToken)}`,
+        `/api/public/crypto/orders/${encodeURIComponent(resolvedToken!)}`,
       ),
   });
+
+  useEffect(() => {
+    if (orderLookupFailed && !activeOrder) {
+      persistOrderToken(null);
+    }
+  }, [orderLookupFailed, activeOrder]);
 
   const currentOrder = polledOrder?.order ?? activeOrder;
   const assets = data?.assets ?? [];
@@ -134,6 +182,7 @@ export default function CryptoPayPage() {
     },
     onSuccess: (res) => {
       setActiveOrder(res.order);
+      persistOrderToken(res.order.publicToken, res.order.expiresAt);
       setTxHash("");
       setSenderAddress("");
       toast.success("Rate locked for 30 minutes — send exact crypto and submit TXID");
@@ -358,7 +407,14 @@ export default function CryptoPayPage() {
                 <p className="text-xs text-muted-foreground">
                   You can generate a fresh payment quote at the latest exchange rate.
                 </p>
-                <Button variant="outline" size="sm" onClick={() => setActiveOrder(null)}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setActiveOrder(null);
+                    persistOrderToken(null);
+                  }}
+                >
                   Start Fresh Payment
                 </Button>
               </div>

@@ -18,6 +18,7 @@ import {
   verifyNowPaymentsSignature,
   verifyCoinPaymentsSignature,
 } from "./cryptoWebhook";
+import { mapAssetToProviderCurrency } from "../services/cryptoProviderClient";
 
 describe("crypto payments helpers", () => {
   it("calculates deposit INR → crypto with fee deduction", () => {
@@ -106,10 +107,16 @@ describe("crypto payments helpers", () => {
     const bn = computeBinanceInrPrices(84.5, [
       { symbol: "BTCUSDT", price: "95000" },
       { symbol: "ETHUSDT", price: "3400" },
+      { symbol: "POLUSDT", price: "0.5" },
     ]);
     assert.equal(bn.USDT, 84.5);
     assert.equal(bn.BTC, 8027500);
     assert.equal(bn.ETH, 287300);
+    assert.equal(bn.POL, 42.25);
+    assert.equal(bn.MATIC, 42.25);
+    assert.equal(mapAssetToProviderCurrency("nowpayments", "USDT", "TRC-20"), "usdttrc20");
+    assert.equal(mapAssetToProviderCurrency("nowpayments", "USDT", "BEP-20"), "usdtbep20");
+    assert.equal(mapAssetToProviderCurrency("coinpayments", "USDT", "TRC-20"), "USDT.TRC20");
   });
 
   it("verifies NOWPayments and CoinPayments HMAC-SHA512 webhook signatures", () => {
