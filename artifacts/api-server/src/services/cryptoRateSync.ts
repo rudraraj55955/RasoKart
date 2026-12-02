@@ -185,8 +185,8 @@ export async function syncCryptoAssetRates(opts?: {
 
   if (opts?.recordAudit) {
     await db.insert(auditLogsTable).values({
-      adminId: opts.actorId ?? null,
-      adminEmail: opts.actorEmail ?? null,
+      adminId: opts.actorId ?? 0,
+      adminEmail: opts.actorEmail ?? "system:crypto-rate-sync",
       action: "crypto_rates_synced",
       targetType: "crypto_asset",
       targetId: null,

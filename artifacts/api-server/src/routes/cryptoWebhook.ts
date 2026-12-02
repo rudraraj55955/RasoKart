@@ -208,7 +208,7 @@ async function settleVerifiedWebhookDeposit(params: {
       }
 
       await tx.insert(auditLogsTable).values({
-        adminId: null,
+        adminId: 0,
         adminEmail: `webhook:${params.provider}`,
         action: "crypto_deposit_auto_credited",
         targetType: "crypto_transaction",
