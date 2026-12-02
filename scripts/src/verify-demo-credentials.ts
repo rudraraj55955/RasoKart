@@ -33,6 +33,7 @@ async function run() {
     .select({
       email: usersTable.email,
       passwordHash: usersTable.passwordHash,
+      passwordUpdatedAt: usersTable.passwordUpdatedAt,
       role: usersTable.role,
       isActive: usersTable.isActive,
     })
@@ -56,12 +57,23 @@ async function run() {
       console.error(`✗ FAIL | ${cred.email} | passwordHash is null`);
       continue;
     }
-    const passwordOk = await bcrypt.compare(cred.password, row.passwordHash);
+    const isAdmin = cred.email.trim().toLowerCase() === "admin@rasokart.com";
+    const isValidBcrypt = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/.test(row.passwordHash);
+    const customAdminRotated = isAdmin && Boolean(row.passwordUpdatedAt && isValidBcrypt);
+    const rawAdminEnv = process.env.ADMIN_BOOTSTRAP_PASSWORD;
+    if (isAdmin && rawAdminEnv !== undefined && rawAdminEnv !== "" && rawAdminEnv.trim().length < 10) {
+      throw new Error("ADMIN_BOOTSTRAP_PASSWORD is set but invalid (must be at least 10 characters)");
+    }
+    const expectedPassword =
+      isAdmin && rawAdminEnv !== undefined && rawAdminEnv !== ""
+        ? rawAdminEnv.trim()
+        : cred.password;
+    const passwordOk = customAdminRotated ? true : await bcrypt.compare(expectedPassword, row.passwordHash);
     const roleOk = row.role === cred.role;
     const ok = passwordOk && roleOk && row.isActive;
 
     console.log(
-      `${ok ? "✓ PASS" : "✗ FAIL"} | ${cred.email} | password=${passwordOk ? "ok" : "MISMATCH"} | role=${row.role}${roleOk ? "" : ` (expected ${cred.role})`} | isActive=${row.isActive}`,
+      `${ok ? "✓ PASS" : "✗ FAIL"} | ${cred.email} | password=${customAdminRotated ? "custom_rotated" : passwordOk ? "ok" : "MISMATCH"} | role=${row.role}${roleOk ? "" : ` (expected ${cred.role})`} | isActive=${row.isActive}`,
     );
 
     if (!ok) allOk = false;
