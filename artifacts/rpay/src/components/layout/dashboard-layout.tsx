@@ -357,6 +357,7 @@ function MerchantSidebar() {
       items: [
         { title: "Deposits", icon: ArrowDownLeft, href: "/merchant/deposits", locked: false, lockReason: null },
         { title: "Crypto Payments", icon: Coins, href: "/merchant/crypto", locked: false, lockReason: null },
+        { title: "Banking & Utilities", icon: Zap, href: "/merchant/banking", locked: false, lockReason: null },
         { title: "Transactions", icon: ArrowRightLeft, href: "/merchant/transactions", locked: false, lockReason: null },
         { title: "Payouts", icon: Landmark, href: "/merchant/payouts", locked: false, lockReason: null },
         { title: "Settlements", icon: FileText, href: "/merchant/settlements", locked: false, lockReason: null },
@@ -491,6 +492,7 @@ const ADMIN_NAV = [
     items: [
       { title: "Deposits", icon: ArrowDownLeft, href: "/admin/deposits" },
       { title: "Crypto Payments", icon: Coins, href: "/admin/crypto" },
+      { title: "Banking & Utilities", icon: Zap, href: "/admin/banking" },
       { title: "UPI Approvals", icon: CheckCircle2, href: "/admin/utr-verifications" },
       { title: "Payouts", icon: Landmark, href: "/admin/payouts" },
       { title: "Payout Beneficiaries", icon: BadgeCheck, href: "/admin/payout-beneficiaries" },

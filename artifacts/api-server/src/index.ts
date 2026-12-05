@@ -36,6 +36,7 @@ import { initGithubSyncLogCleanupScheduler, runGithubSyncLogCleanup } from "./he
 import { resolveStaleOutageOnBoot } from "./helpers/smartRouter";
 import { markServerInitialized } from "./lib/startupState";
 import { startCryptoRateSyncScheduler } from "./services/cryptoRateSync";
+import { startBankingReconcilerScheduler } from "./services/bankingSettlement";
 
 const rawPort = process.env["PORT"];
 
@@ -274,6 +275,7 @@ async function main() {
   markServerInitialized();
   startRudrarajHeartbeat();
   startCryptoRateSyncScheduler();
+  startBankingReconcilerScheduler();
   logger.info("Server fully initialised — startup probe will now return full health check");
 }
 

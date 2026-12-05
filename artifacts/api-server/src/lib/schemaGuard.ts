@@ -3406,6 +3406,128 @@ async function runGuard(executor: GuardExecutor = db): Promise<void> {
     logger.info({ table: "crypto_transactions" }, "schema_guard_table_created");
   });
 
+  // ── banking_provider_config ───────────────────────────────────────────────
+  await block("banking_provider_config_table", async () => {
+    await exec.execute(sql`
+      CREATE TABLE IF NOT EXISTS banking_provider_config (
+        id                       SERIAL PRIMARY KEY,
+        singleton_key            TEXT NOT NULL DEFAULT 'default' UNIQUE,
+        provider_key             TEXT NOT NULL DEFAULT 'codecrafts',
+        display_name             TEXT NOT NULL DEFAULT 'CodeCrafts DigiSoft',
+        base_url                 TEXT NOT NULL DEFAULT 'https://partner.codecraftsdigisoft.com',
+        environment              TEXT NOT NULL DEFAULT 'sandbox',
+        api_key_encrypted        TEXT,
+        webhook_secret_encrypted TEXT,
+        callback_base_url        TEXT NOT NULL DEFAULT 'https://rasokart.com',
+        master_enabled           BOOLEAN NOT NULL DEFAULT true,
+        recharge_enabled         BOOLEAN NOT NULL DEFAULT true,
+        bbps_enabled             BOOLEAN NOT NULL DEFAULT true,
+        aeps_payout_enabled      BOOLEAN NOT NULL DEFAULT true,
+        dmt_enabled              BOOLEAN NOT NULL DEFAULT false,
+        aeps_enabled             BOOLEAN NOT NULL DEFAULT false,
+        last_tested_at           TIMESTAMPTZ,
+        last_test_status         TEXT,
+        last_test_message        TEXT,
+        updated_by               INTEGER,
+        created_at               TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at               TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    logger.info({ table: "banking_provider_config" }, "schema_guard_table_created");
+  });
+
+  // ── banking_merchant_permissions ──────────────────────────────────────────
+  await block("banking_merchant_permissions_table", async () => {
+    await exec.execute(sql`
+      CREATE TABLE IF NOT EXISTS banking_merchant_permissions (
+        id                   SERIAL PRIMARY KEY,
+        merchant_id          INTEGER NOT NULL UNIQUE REFERENCES merchants(id) ON DELETE CASCADE,
+        recharge_enabled     BOOLEAN NOT NULL DEFAULT false,
+        bbps_enabled         BOOLEAN NOT NULL DEFAULT false,
+        aeps_payout_enabled  BOOLEAN NOT NULL DEFAULT false,
+        dmt_enabled          BOOLEAN NOT NULL DEFAULT false,
+        aeps_enabled         BOOLEAN NOT NULL DEFAULT false,
+        daily_limit_inr      NUMERIC(18,2) NOT NULL DEFAULT 200000,
+        single_txn_limit_inr NUMERIC(18,2) NOT NULL DEFAULT 50000,
+        aeps_outlet_id       TEXT,
+        dmt_outlet_id        TEXT,
+        ekyc_status          TEXT NOT NULL DEFAULT 'not_started',
+        notes                TEXT,
+        granted_by           INTEGER,
+        granted_at           TIMESTAMPTZ,
+        created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await exec.execute(sql`CREATE INDEX IF NOT EXISTS banking_merchant_perms_ekyc_idx ON banking_merchant_permissions(ekyc_status)`);
+    logger.info({ table: "banking_merchant_permissions" }, "schema_guard_table_created");
+  });
+
+  // ── banking_commission_slabs ──────────────────────────────────────────────
+  await block("banking_commission_slabs_table", async () => {
+    await exec.execute(sql`
+      CREATE TABLE IF NOT EXISTS banking_commission_slabs (
+        id              SERIAL PRIMARY KEY,
+        service_type    TEXT NOT NULL,
+        plan_scope      TEXT NOT NULL DEFAULT 'ALL',
+        label           TEXT NOT NULL,
+        min_amount      NUMERIC(18,2) NOT NULL DEFAULT 1,
+        max_amount      NUMERIC(18,2) NOT NULL DEFAULT 100000,
+        charge_kind     TEXT NOT NULL DEFAULT 'commission',
+        calc_mode       TEXT NOT NULL DEFAULT 'percent',
+        value           NUMERIC(10,4) NOT NULL DEFAULT 0,
+        agent_share_pct NUMERIC(6,2) NOT NULL DEFAULT 0,
+        is_active       BOOLEAN NOT NULL DEFAULT true,
+        updated_by      INTEGER,
+        created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await exec.execute(sql`CREATE INDEX IF NOT EXISTS banking_slabs_service_plan_idx ON banking_commission_slabs(service_type, plan_scope, is_active)`);
+    logger.info({ table: "banking_commission_slabs" }, "schema_guard_table_created");
+  });
+
+  // ── banking_transactions ──────────────────────────────────────────────────
+  await block("banking_transactions_table", async () => {
+    await exec.execute(sql`
+      CREATE TABLE IF NOT EXISTS banking_transactions (
+        id                     SERIAL PRIMARY KEY,
+        txn_id                 TEXT NOT NULL UNIQUE,
+        idempotency_key        TEXT,
+        merchant_id            INTEGER NOT NULL REFERENCES merchants(id) ON DELETE CASCADE,
+        agent_id               INTEGER,
+        service_type           TEXT NOT NULL,
+        sub_type               TEXT NOT NULL DEFAULT 'standard',
+        environment            TEXT NOT NULL DEFAULT 'sandbox',
+        amount_inr             NUMERIC(18,2) NOT NULL,
+        charge_inr             NUMERIC(18,2) NOT NULL DEFAULT 0,
+        commission_inr         NUMERIC(18,2) NOT NULL DEFAULT 0,
+        agent_commission_inr   NUMERIC(18,2) NOT NULL DEFAULT 0,
+        net_debit_inr          NUMERIC(18,2) NOT NULL,
+        recipient_identifier   TEXT NOT NULL,
+        operator_name          TEXT NOT NULL,
+        operator_code          TEXT NOT NULL DEFAULT '',
+        provider_ref_id        TEXT,
+        provider_vendor_id     TEXT,
+        status                 TEXT NOT NULL DEFAULT 'PENDING',
+        status_message         TEXT,
+        request_meta_json      JSONB,
+        provider_response_json JSONB,
+        wallet_debited         BOOLEAN NOT NULL DEFAULT false,
+        wallet_refunded        BOOLEAN NOT NULL DEFAULT false,
+        commission_credited    BOOLEAN NOT NULL DEFAULT false,
+        reconciled_at          TIMESTAMPTZ,
+        created_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at             TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await exec.execute(sql`CREATE INDEX IF NOT EXISTS banking_txns_merchant_created_idx ON banking_transactions(merchant_id, created_at)`);
+    await exec.execute(sql`CREATE INDEX IF NOT EXISTS banking_txns_service_status_idx ON banking_transactions(service_type, status)`);
+    await exec.execute(sql`CREATE INDEX IF NOT EXISTS banking_txns_agent_created_idx ON banking_transactions(agent_id, created_at)`);
+    await exec.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS banking_txns_merchant_idempotency_uniq ON banking_transactions(merchant_id, idempotency_key) WHERE idempotency_key IS NOT NULL`);
+    logger.info({ table: "banking_transactions" }, "schema_guard_table_created");
+  });
+
   _guardStatus = "pass";
   logger.info("schema_guard_completed");
 }

@@ -55,6 +55,8 @@ import {
   ticketRepliesTable,
   cryptoAssetsTable,
   cryptoProviderSettingsTable,
+  bankingProviderConfigTable,
+  bankingCommissionSlabsTable,
 } from "@workspace/db";
 import { ALL_PERMISSION_KEYS, LEGACY_KEY_MAP, ROLE_DEFAULT_PERMISSIONS, SUPER_ADMIN_ONLY_PERMISSIONS } from "./permissions";
 
@@ -2674,6 +2676,105 @@ export async function seed() {
     }).onConflictDoNothing();
   } catch (cryptoErr) {
     logger.warn({ err: cryptoErr }, "crypto_seed_skipped — table may not exist yet, will retry on next start");
+  }
+
+  // ── Banking & Utility Services seed (Super Admin provider config + default slabs) ──
+  try {
+    await db.insert(bankingProviderConfigTable).values({
+      singletonKey: "default",
+      providerKey: "codecrafts",
+      displayName: "CodeCrafts DigiSoft",
+      baseUrl: "https://partner.codecraftsdigisoft.com",
+      environment: "sandbox",
+      callbackBaseUrl: "https://rasokart.com",
+      masterEnabled: true,
+      rechargeEnabled: true,
+      bbpsEnabled: true,
+      aepsPayoutEnabled: true,
+      dmtEnabled: false,
+      aepsEnabled: false,
+    }).onConflictDoNothing();
+
+    const [slabCount] = await db.select({ c: count() }).from(bankingCommissionSlabsTable);
+    if ((slabCount?.c ?? 0) === 0) {
+      await db.insert(bankingCommissionSlabsTable).values([
+        {
+          serviceType: "recharge",
+          planScope: "ALL",
+          label: "Mobile & DTH Recharge Cashback",
+          minAmount: "10",
+          maxAmount: "10000",
+          chargeKind: "commission",
+          calcMode: "percent",
+          value: "1.5000",
+          agentSharePct: "20.00",
+          isActive: true,
+        },
+        {
+          serviceType: "bbps",
+          planScope: "ALL",
+          label: "BBPS Utility Bill Pay Commission",
+          minAmount: "10",
+          maxAmount: "200000",
+          chargeKind: "commission",
+          calcMode: "flat",
+          value: "2.0000",
+          agentSharePct: "20.00",
+          isActive: true,
+        },
+        {
+          serviceType: "aeps_payout",
+          planScope: "ALL",
+          label: "Instant Bank Settlement (₹300 – ₹25,000)",
+          minAmount: "300",
+          maxAmount: "25000",
+          chargeKind: "surcharge",
+          calcMode: "flat",
+          value: "5.0000",
+          agentSharePct: "15.00",
+          isActive: true,
+        },
+        {
+          serviceType: "aeps_payout",
+          planScope: "ALL",
+          label: "Instant Bank Settlement (₹25,000.01 – ₹2,00,000)",
+          minAmount: "25000.01",
+          maxAmount: "200000",
+          chargeKind: "surcharge",
+          calcMode: "flat",
+          value: "10.0000",
+          agentSharePct: "15.00",
+          isActive: true,
+        },
+        {
+          serviceType: "dmt",
+          planScope: "ALL",
+          label: "DMT Money Transfer Surcharge (1%)",
+          minAmount: "100",
+          maxAmount: "50000",
+          chargeKind: "surcharge",
+          calcMode: "percent",
+          value: "1.0000",
+          agentSharePct: "20.00",
+          isActive: true,
+        },
+        {
+          serviceType: "aeps",
+          planScope: "ALL",
+          label: "AEPS Cash Withdrawal (₹3,000 – ₹10,000)",
+          minAmount: "3000",
+          maxAmount: "10000",
+          chargeKind: "commission",
+          calcMode: "flat",
+          value: "10.0000",
+          agentSharePct: "20.00",
+          isActive: true,
+        },
+      ]);
+      logger.info("banking_commission_slabs_seeded");
+    }
+  } catch (bankingErr) {
+    logger.warn({ err: bankingErr }, "banking_services_seed_skipped — table may not exist yet, will retry on next start");
   }
 
   // ── Support Tickets — demo tickets so the Support module isn't empty ────────
