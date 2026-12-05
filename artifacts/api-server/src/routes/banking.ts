@@ -837,6 +837,7 @@ router.get("/merchant/access", async (req: Request, res: Response) => {
         SELECT COALESCE(SUM(amount_inr), 0) AS used_today
         FROM banking_transactions
         WHERE merchant_id = ${user.merchantId}
+          AND environment = 'live'
           AND status IN ('PENDING', 'SUCCESS')
           AND created_at >= DATE_TRUNC('day', NOW())
       `),
@@ -1097,21 +1098,28 @@ router.post("/merchant/recharge/execute", async (req: Request, res: Response) =>
       txnId: reserved.txn.txnId,
     });
 
+    const rechargeTargetStatus =
+      upstream.status === "ERROR" ? (upstream.safeToRefund ? "FAILED" : "PENDING") : upstream.status;
+
     const settled = await settleBankingTransactionStatus({
       txnId: reserved.txn.txnId,
-      targetStatus: upstream.status === "ERROR" ? "FAILED" : upstream.status,
+      targetStatus: rechargeTargetStatus,
       providerRefId: upstream.data?.operator_txn_id ?? undefined,
       statusMessage: upstream.ipWhitelistBlocked
         ? "Service temporarily unavailable — please contact Super Admin."
-        : upstream.message,
+        : upstream.status === "ERROR" && !upstream.safeToRefund
+          ? "Status uncertain — auto-reconciling with gateway. Please check status before retrying."
+          : upstream.message,
       providerResponseJson: upstream.raw ?? upstream.data ?? { message: upstream.message },
     });
 
-    res.status(upstream.status === "ERROR" ? 502 : 200).json({
+    res.status(upstream.status === "ERROR" && upstream.safeToRefund ? 502 : 200).json({
       transaction: serializeMerchantTxn(settled ?? reserved.txn),
       message: upstream.ipWhitelistBlocked
         ? "Gateway access not activated yet. Amount refunded to wallet."
-        : upstream.message,
+        : rechargeTargetStatus === "PENDING"
+          ? "Recharge is processing. Check status in History before retrying."
+          : upstream.message,
     });
   } catch (err) {
     logger.error({ err }, "banking_recharge_execute_error");
@@ -1298,22 +1306,29 @@ router.post("/merchant/bbps/pay-bill", async (req: Request, res: Response) => {
       customerFields,
     });
 
+    const bbpsTargetStatus =
+      upstream.status === "ERROR" ? (upstream.safeToRefund ? "FAILED" : "PENDING") : upstream.status;
+
     const settled = await settleBankingTransactionStatus({
       txnId: reserved.txn.txnId,
-      targetStatus: upstream.status === "ERROR" ? "FAILED" : upstream.status,
+      targetStatus: bbpsTargetStatus,
       providerRefId: upstream.data?.OPRID ?? undefined,
       providerVendorId: upstream.data?.TRNID ?? undefined,
       statusMessage: upstream.ipWhitelistBlocked
         ? "Service temporarily unavailable — please contact Super Admin."
-        : upstream.message,
+        : upstream.status === "ERROR" && !upstream.safeToRefund
+          ? "Bill payment status uncertain — auto-reconciling. Please check status before retrying."
+          : upstream.message,
       providerResponseJson: upstream.raw ?? upstream.data ?? { message: upstream.message },
     });
 
-    res.status(upstream.status === "ERROR" ? 502 : 200).json({
+    res.status(upstream.status === "ERROR" && upstream.safeToRefund ? 502 : 200).json({
       transaction: serializeMerchantTxn(settled ?? reserved.txn),
       message: upstream.ipWhitelistBlocked
         ? "Gateway access not activated yet. Amount refunded to wallet."
-        : upstream.message,
+        : bbpsTargetStatus === "PENDING"
+          ? "Bill payment is processing. Check status in History before retrying."
+          : upstream.message,
     });
   } catch (err) {
     logger.error({ err }, "banking_bbps_pay_bill_error");
@@ -1453,22 +1468,29 @@ router.post("/merchant/payout/execute", async (req: Request, res: Response) => {
       accountType,
     });
 
+    const payoutTargetStatus =
+      upstream.status === "ERROR" ? (upstream.safeToRefund ? "FAILED" : "PENDING") : upstream.status;
+
     const settled = await settleBankingTransactionStatus({
       txnId: reserved.txn.txnId,
-      targetStatus: upstream.status === "ERROR" ? "FAILED" : upstream.status,
+      targetStatus: payoutTargetStatus,
       providerRefId: upstream.data?.operator_id ?? undefined,
       providerVendorId: upstream.data?.vendor_id ?? undefined,
       statusMessage: upstream.ipWhitelistBlocked
         ? "Service temporarily unavailable — please contact Super Admin."
-        : upstream.message,
+        : upstream.status === "ERROR" && !upstream.safeToRefund
+          ? "Settlement status uncertain — auto-reconciling. Please check status before retrying."
+          : upstream.message,
       providerResponseJson: upstream.raw ?? upstream.data ?? { message: upstream.message },
     });
 
-    res.status(upstream.status === "ERROR" ? 502 : 200).json({
+    res.status(upstream.status === "ERROR" && upstream.safeToRefund ? 502 : 200).json({
       transaction: serializeMerchantTxn(settled ?? reserved.txn),
       message: upstream.ipWhitelistBlocked
         ? "Gateway access not activated yet. Amount refunded to wallet."
-        : upstream.message,
+        : payoutTargetStatus === "PENDING"
+          ? "Settlement is under process. Check status in History before retrying."
+          : upstream.message,
     });
   } catch (err) {
     logger.error({ err }, "banking_payout_execute_error");

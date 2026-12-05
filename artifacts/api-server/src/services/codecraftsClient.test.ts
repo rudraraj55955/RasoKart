@@ -7,6 +7,7 @@ import {
   executeAepsPayout,
   executeRecharge,
   generateBankingTxnId,
+  normalizeUpstreamStatus,
   payBbpsBill,
   testCodeCraftsConnection,
   type CodeCraftsClientContext,
@@ -112,6 +113,47 @@ describe("codecraftsClient helpers & sandbox simulator", () => {
     );
     const missing = buildCallbackUrl({ ...SANDBOX_CTX, webhookSecret: "" }, "recharge");
     assert.equal(missing, undefined);
+  });
+
+  it("treats HTTP 503 / 500 without explicit transaction status as indeterminate (never FAILED/refundable)", () => {
+    const res503 = normalizeUpstreamStatus(undefined, 503, undefined);
+    assert.equal(res503.status, "ERROR");
+    assert.equal(res503.safeToRefund, false);
+
+    const res422 = normalizeUpstreamStatus(undefined, 422, false);
+    assert.equal(res422.status, "ERROR");
+    assert.equal(res422.safeToRefund, true);
+
+    const resFailed = normalizeUpstreamStatus("FAILED", 200, false);
+    assert.equal(resFailed.status, "FAILED");
+    assert.equal(resFailed.safeToRefund, true);
+  });
+
+  it("matches contiguous fractional-rupee payout slabs without a ₹25,000.01–₹25,000.99 gap", () => {
+    const slabs = [
+      makeSlab({
+        id: 10,
+        serviceType: "aeps_payout",
+        minAmount: "300.00",
+        maxAmount: "25000.00",
+        chargeKind: "surcharge",
+        calcMode: "flat",
+        value: "5.0000",
+      }),
+      makeSlab({
+        id: 11,
+        serviceType: "aeps_payout",
+        minAmount: "25000.01",
+        maxAmount: "200000.00",
+        chargeKind: "surcharge",
+        calcMode: "flat",
+        value: "10.0000",
+      }),
+    ];
+    const frac = calculateBankingCharges(25000.5, slabs, "aeps_payout", "ALL");
+    assert.equal(frac.matchedSlabId, 11);
+    assert.equal(frac.chargeInr, 10);
+    assert.equal(frac.netDebitInr, 25010.5);
   });
 
   it("simulates sandbox recharge, BBPS bill pay, and AEPS payout success & 0000 failure paths", async () => {

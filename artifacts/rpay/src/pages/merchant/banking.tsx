@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { toast } from "sonner";
@@ -106,6 +106,24 @@ export default function MerchantBankingPage() {
   const [payoutMode, setPayoutMode] = useState<"1" | "2" | "3">("1");
   const [payoutAccType, setPayoutAccType] = useState<"saving" | "current">("saving");
 
+  // Stable idempotency keys per logical payment attempt — reused on uncertain network retries
+  // and rotated ONLY when payment inputs change or a submission completes cleanly.
+  const rechargeKeyRef = useRef<string>(createClientIdempotencyKey("rch"));
+  const bbpsKeyRef = useRef<string>(createClientIdempotencyKey("bbps"));
+  const payoutKeyRef = useRef<string>(createClientIdempotencyKey("pay"));
+
+  useEffect(() => {
+    rechargeKeyRef.current = createClientIdempotencyKey("rch");
+  }, [rechargeMode, rechargeMobile, rechargeOpCode, rechargeAmount]);
+
+  useEffect(() => {
+    bbpsKeyRef.current = createClientIdempotencyKey("bbps");
+  }, [selectedBillerId, bbpsCustNo, bbpsAmount]);
+
+  useEffect(() => {
+    payoutKeyRef.current = createClientIdempotencyKey("pay");
+  }, [payoutBank, payoutAccount, payoutIfsc, payoutAmount, payoutMode]);
+
   // Queries
   const accessQuery = useQuery({
     queryKey: ["banking-merchant-access"],
@@ -205,7 +223,7 @@ export default function MerchantBankingPage() {
     mutationFn: () =>
       bankingFetch<{ transaction: BankingMerchantTransaction; message: string }>("/merchant/recharge/execute", {
         method: "POST",
-        headers: { "x-idempotency-key": createClientIdempotencyKey("rch") },
+        headers: { "x-idempotency-key": rechargeKeyRef.current },
         body: JSON.stringify({
           mobile: rechargeMobile.trim(),
           amount: Number(rechargeAmount),
@@ -217,6 +235,7 @@ export default function MerchantBankingPage() {
     onSuccess: (res) => {
       toast.success(res.message || "Recharge processed");
       setReceiptTxn(res.transaction);
+      rechargeKeyRef.current = createClientIdempotencyKey("rch");
       setRechargeAmount("");
       qc.invalidateQueries({ queryKey: ["banking-merchant-access"] });
       qc.invalidateQueries({ queryKey: ["banking-merchant-txns"] });
@@ -250,7 +269,7 @@ export default function MerchantBankingPage() {
     mutationFn: () =>
       bankingFetch<{ transaction: BankingMerchantTransaction; message: string }>("/merchant/bbps/pay-bill", {
         method: "POST",
-        headers: { "x-idempotency-key": createClientIdempotencyKey("bbps") },
+        headers: { "x-idempotency-key": bbpsKeyRef.current },
         body: JSON.stringify({
           serviceId: selectedBillerId,
           opcode: selectedBillerOpcode,
@@ -266,6 +285,7 @@ export default function MerchantBankingPage() {
     onSuccess: (res) => {
       toast.success(res.message || "Bill payment submitted");
       setReceiptTxn(res.transaction);
+      bbpsKeyRef.current = createClientIdempotencyKey("bbps");
       setFetchedBill(null);
       setBbpsAmount("");
       qc.invalidateQueries({ queryKey: ["banking-merchant-access"] });
@@ -278,7 +298,7 @@ export default function MerchantBankingPage() {
     mutationFn: () =>
       bankingFetch<{ transaction: BankingMerchantTransaction; message: string }>("/merchant/payout/execute", {
         method: "POST",
-        headers: { "x-idempotency-key": createClientIdempotencyKey("pay") },
+        headers: { "x-idempotency-key": payoutKeyRef.current },
         body: JSON.stringify({
           bankName: payoutBank,
           benName: payoutName.trim(),
@@ -293,6 +313,7 @@ export default function MerchantBankingPage() {
     onSuccess: (res) => {
       toast.success(res.message || "Settlement initiated");
       setReceiptTxn(res.transaction);
+      payoutKeyRef.current = createClientIdempotencyKey("pay");
       setPayoutAmount("");
       qc.invalidateQueries({ queryKey: ["banking-merchant-access"] });
       qc.invalidateQueries({ queryKey: ["banking-merchant-txns"] });

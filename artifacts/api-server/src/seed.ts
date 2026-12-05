@@ -2737,8 +2737,8 @@ export async function seed() {
         {
           serviceType: "aeps_payout",
           planScope: "ALL",
-          label: "Instant Bank Settlement (₹25,001 – ₹2,00,000)",
-          minAmount: "25001",
+          label: "Instant Bank Settlement (₹25,000.01 – ₹2,00,000)",
+          minAmount: "25000.01",
           maxAmount: "200000",
           chargeKind: "surcharge",
           calcMode: "flat",

@@ -26,6 +26,8 @@ export interface CodeCraftsResult<T = unknown> {
   ok: boolean;
   httpStatus: number;
   status: "SUCCESS" | "PENDING" | "FAILED" | "REFUND" | "ERROR";
+  /** True ONLY when upstream definitively rejected the request before executing (400/401/403/422 or missing key). False for 5xx/timeouts/network resets. */
+  safeToRefund?: boolean;
   message: string;
   data?: T;
   ipWhitelistBlocked?: boolean;
@@ -144,13 +146,38 @@ export function buildCallbackUrl(
   return `${ctx.callbackBaseUrl}/api/banking/webhooks/${channel}?token=${encodeURIComponent(ctx.webhookSecret)}`;
 }
 
-function normalizeUpstreamStatus(rawStatus: unknown, fallbackOk: boolean): "SUCCESS" | "PENDING" | "FAILED" | "REFUND" {
+export function normalizeUpstreamStatus(
+  rawStatus: unknown,
+  httpStatus: number,
+  parsedStatusFlag?: unknown,
+): { status: "SUCCESS" | "PENDING" | "FAILED" | "REFUND" | "ERROR"; safeToRefund: boolean } {
   const s = String(rawStatus ?? "").trim().toUpperCase();
-  if (s === "SUCCESS" || s === "SUCCESSFUL" || s === "COMPLETED") return "SUCCESS";
-  if (s === "FAILED" || s === "FAILURE" || s === "REJECTED") return "FAILED";
-  if (s === "REFUND" || s === "REFUNDED" || s === "REVERSED") return "REFUND";
-  if (s === "PENDING" || s === "PROCESSING" || s === "INITIATED") return "PENDING";
-  return fallbackOk ? "PENDING" : "FAILED";
+  if (s === "SUCCESS" || s === "SUCCESSFUL" || s === "COMPLETED") {
+    return { status: "SUCCESS", safeToRefund: false };
+  }
+  if (s === "FAILED" || s === "FAILURE" || s === "REJECTED") {
+    return { status: "FAILED", safeToRefund: true };
+  }
+  if (s === "REFUND" || s === "REFUNDED" || s === "REVERSED") {
+    return { status: "REFUND", safeToRefund: true };
+  }
+  if (s === "PENDING" || s === "PROCESSING" || s === "INITIATED") {
+    return { status: "PENDING", safeToRefund: false };
+  }
+  // No explicit transaction status returned:
+  // - 5xx / 429 / 408 are indeterminate — NEVER settle as FAILED or refund automatically.
+  if (httpStatus >= 500 || httpStatus === 429 || httpStatus === 408) {
+    return { status: "ERROR", safeToRefund: false };
+  }
+  // - Definitive 4xx pre-execution rejections (e.g. 400/401/403/422) are safe to refund.
+  if (httpStatus === 400 || httpStatus === 401 || httpStatus === 403 || httpStatus === 422) {
+    return { status: "ERROR", safeToRefund: true };
+  }
+  // - HTTP 2xx with explicit status: false (e.g. validation rejection without data.status)
+  if (httpStatus >= 200 && httpStatus < 300 && parsedStatusFlag === false) {
+    return { status: "FAILED", safeToRefund: true };
+  }
+  return { status: "ERROR", safeToRefund: false };
 }
 
 async function callUpstreamJson<T>(
@@ -164,6 +191,7 @@ async function callUpstreamJson<T>(
       ok: false,
       httpStatus: 400,
       status: "ERROR",
+      safeToRefund: true,
       message: "Live API key is not configured. Save X-API-KEY in Super Admin Banking Settings first.",
     };
   }
@@ -195,6 +223,7 @@ async function callUpstreamJson<T>(
         ok: false,
         httpStatus: 403,
         status: "ERROR",
+        safeToRefund: true,
         ipWhitelistBlocked: true,
         message:
           parsed?.message ||
@@ -203,12 +232,14 @@ async function callUpstreamJson<T>(
       };
     }
 
-    const upstreamStatus = parsed?.data?.status ?? parsed?.status;
+    const upstreamStatus = parsed?.data?.status;
     const okFlag = res.ok && parsed?.status !== false;
+    const normalized = normalizeUpstreamStatus(upstreamStatus, res.status, parsed?.status);
     return {
       ok: okFlag,
       httpStatus: res.status,
-      status: normalizeUpstreamStatus(upstreamStatus, okFlag),
+      status: normalized.status,
+      safeToRefund: normalized.safeToRefund,
       message: parsed?.message || parsed?.data?.message || (res.ok ? "OK" : `HTTP ${res.status}`),
       data: parsed?.data as T,
       raw: parsed,
@@ -219,6 +250,7 @@ async function callUpstreamJson<T>(
       ok: false,
       httpStatus: isTimeout ? 504 : 502,
       status: isTimeout ? "PENDING" : "ERROR",
+      safeToRefund: false,
       message: isTimeout
         ? "Upstream gateway timed out — please run status check before retrying."
         : `Upstream network error: ${err?.message ?? "unknown"}`,
@@ -238,6 +270,7 @@ async function callUpstreamForm<T>(
       ok: false,
       httpStatus: 400,
       status: "ERROR",
+      safeToRefund: true,
       message: "Live API key is not configured. Save X-API-KEY in Super Admin Banking Settings first.",
     };
   }
@@ -273,6 +306,7 @@ async function callUpstreamForm<T>(
         ok: false,
         httpStatus: 403,
         status: "ERROR",
+        safeToRefund: true,
         ipWhitelistBlocked: true,
         message:
           parsed?.message ||
@@ -281,12 +315,14 @@ async function callUpstreamForm<T>(
       };
     }
 
-    const upstreamStatus = parsed?.data?.status ?? parsed?.status;
+    const upstreamStatus = parsed?.data?.status;
     const okFlag = res.ok && parsed?.status !== false;
+    const normalized = normalizeUpstreamStatus(upstreamStatus, res.status, parsed?.status);
     return {
       ok: okFlag,
       httpStatus: res.status,
-      status: normalizeUpstreamStatus(upstreamStatus, okFlag),
+      status: normalized.status,
+      safeToRefund: normalized.safeToRefund,
       message: parsed?.message || parsed?.data?.message || (res.ok ? "OK" : `HTTP ${res.status}`),
       data: parsed?.data as T,
       raw: parsed,
@@ -297,6 +333,7 @@ async function callUpstreamForm<T>(
       ok: false,
       httpStatus: isTimeout ? 504 : 502,
       status: isTimeout ? "PENDING" : "ERROR",
+      safeToRefund: false,
       message: isTimeout
         ? "Upstream gateway timed out — please run status check before retrying."
         : `Upstream network error: ${err?.message ?? "unknown"}`,
