@@ -107,6 +107,7 @@ import AdminQrCodes from "@/pages/admin/qr-codes";
 import AdminVirtualAccounts from "@/pages/admin/virtual-accounts";
 import AdminDeposits from "@/pages/admin/deposits";
 import AdminCrypto from "@/pages/admin/crypto";
+import AdminBanking from "@/pages/admin/banking";
 import AdminWebhookLogs from "@/pages/admin/webhook-logs";
 import AdminPayoutWebhookLogs from "@/pages/admin/payout-webhook-logs";
 import AdminApiMonitoring from "@/pages/admin/api-monitoring";
@@ -181,6 +182,7 @@ import MerchantPlanPage from "@/pages/merchant/plan";
 import MerchantQrCodes from "@/pages/merchant/qr-codes";
 import MerchantDeposits from "@/pages/merchant/deposits";
 import MerchantCrypto from "@/pages/merchant/crypto";
+import MerchantBanking from "@/pages/merchant/banking";
 import MerchantLedger from "@/pages/merchant/ledger";
 import MerchantNotifications from "@/pages/merchant/notifications";
 import MerchantPaymentLinks from "@/pages/merchant/payment-links";
@@ -533,6 +535,7 @@ function Router() {
       <Route path="/admin/virtual-accounts"><AdminRoute component={AdminVirtualAccounts} /></Route>
       <Route path="/admin/deposits"><AdminRoute component={AdminDeposits} /></Route>
       <Route path="/admin/crypto"><AdminRoute component={AdminCrypto} /></Route>
+      <Route path="/admin/banking"><AdminRoute component={AdminBanking} /></Route>
       <Route path="/admin/utr-verifications"><AdminRoute component={AdminUtrVerifications} /></Route>
       <Route path="/admin/razorpay-transactions"><AdminRoute component={AdminRazorpayTransactions} /></Route>
       <Route path="/admin/razorpay-webhook-logs"><AdminRoute component={AdminRazorpayWebhookLogs} /></Route>
@@ -619,6 +622,7 @@ function Router() {
       <Route path="/merchant/qr"><MerchantRoute component={MerchantQrCodes} /></Route>
       <Route path="/merchant/deposits"><MerchantRoute component={MerchantDeposits} /></Route>
       <Route path="/merchant/crypto"><MerchantRoute component={MerchantCrypto} /></Route>
+      <Route path="/merchant/banking"><MerchantRoute component={MerchantBanking} /></Route>
       <Route path="/merchant/plan"><MerchantRoute component={MerchantPlanPage} /></Route>
       <Route path="/merchant/ledger"><MerchantRoute component={MerchantLedger} /></Route>
       <Route path="/merchant/notifications"><MerchantRoute component={MerchantNotifications} /></Route>

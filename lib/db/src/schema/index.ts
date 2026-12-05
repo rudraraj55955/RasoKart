@@ -113,3 +113,4 @@ export * from "./whiteLabelTenants";
 
 export * from "./whiteLabelFinanceCommands";
 export * from "./crypto";
+export * from "./bankingServices";
