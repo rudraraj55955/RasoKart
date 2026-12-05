@@ -449,7 +449,9 @@ export async function testCodeCraftsConnection(ctx: CodeCraftsClientContext): Pr
 
 // ── Recharge API ─────────────────────────────────────────────────────────────
 
-export async function getRechargeOperators(ctx: CodeCraftsClientContext) {
+export async function getRechargeOperators(
+  ctx: CodeCraftsClientContext,
+): Promise<CodeCraftsResult<Array<{ id: number; operator_name: string; type: string }>>> {
   if (ctx.environment === "sandbox") {
     return { ok: true, httpStatus: 200, status: "SUCCESS" as const, message: "Sandbox operators", data: SANDBOX_OPERATORS };
   }
@@ -460,7 +462,10 @@ export async function getRechargeOperators(ctx: CodeCraftsClientContext) {
   );
 }
 
-export async function fetchRechargeOperator(ctx: CodeCraftsClientContext, mobile: string) {
+export async function fetchRechargeOperator(
+  ctx: CodeCraftsClientContext,
+  mobile: string,
+): Promise<CodeCraftsResult<{ id: number; operator_name: string; circle: string; type: string }>> {
   if (ctx.environment === "sandbox") {
     const first = mobile.charAt(0);
     const detected =
@@ -479,7 +484,11 @@ export async function fetchRechargeOperator(ctx: CodeCraftsClientContext, mobile
   );
 }
 
-export async function fetchRechargePlans(ctx: CodeCraftsClientContext, operatorId: number, circle: string) {
+export async function fetchRechargePlans(
+  ctx: CodeCraftsClientContext,
+  operatorId: number,
+  circle: string,
+): Promise<CodeCraftsResult<Record<string, Array<{ rs: string; desc: string; validity: string; last_update?: string }>>>> {
   if (ctx.environment === "sandbox") {
     return {
       ok: true,
@@ -516,7 +525,17 @@ export async function fetchRechargePlans(ctx: CodeCraftsClientContext, operatorI
 export async function executeRecharge(
   ctx: CodeCraftsClientContext,
   input: { mobile: string; amount: number; operatorCode: string; txnId: string },
-) {
+): Promise<
+  CodeCraftsResult<{
+    status: string;
+    txn_id: string;
+    operator_txn_id?: string | null;
+    message?: string;
+    mobile?: string;
+    amount?: number;
+    operator?: string;
+  }>
+> {
   if (ctx.environment === "sandbox") {
     const simulatedFail = input.mobile.endsWith("0000");
     return {
@@ -551,7 +570,17 @@ export async function executeRecharge(
   });
 }
 
-export async function checkRechargeStatus(ctx: CodeCraftsClientContext, txnId: string) {
+export async function checkRechargeStatus(
+  ctx: CodeCraftsClientContext,
+  txnId: string,
+): Promise<
+  CodeCraftsResult<{
+    status: string;
+    txn_id: string;
+    operator_txn_id?: string | null;
+    message?: string;
+  }>
+> {
   if (ctx.environment === "sandbox") {
     return {
       ok: true,
@@ -571,7 +600,9 @@ export async function checkRechargeStatus(ctx: CodeCraftsClientContext, txnId: s
 
 // ── BBPS API (multipart/form-data on POST) ───────────────────────────────────
 
-export async function getBbpsCategories(ctx: CodeCraftsClientContext) {
+export async function getBbpsCategories(
+  ctx: CodeCraftsClientContext,
+): Promise<CodeCraftsResult<Array<{ cat_id: number; category_name: string; icon?: string | null }>>> {
   if (ctx.environment === "sandbox") {
     return { ok: true, httpStatus: 200, status: "SUCCESS" as const, message: "Sandbox BBPS categories", data: SANDBOX_BBPS_CATEGORIES };
   }
@@ -582,7 +613,10 @@ export async function getBbpsCategories(ctx: CodeCraftsClientContext) {
   );
 }
 
-export async function getBbpsBillersByCategory(ctx: CodeCraftsClientContext, catId: number) {
+export async function getBbpsBillersByCategory(
+  ctx: CodeCraftsClientContext,
+  catId: number,
+): Promise<CodeCraftsResult<Array<Record<string, unknown>>>> {
   if (ctx.environment === "sandbox") {
     const list = SANDBOX_BBPS_BILLERS[catId] ?? [];
     return { ok: true, httpStatus: 200, status: "SUCCESS" as const, message: "Sandbox billers", data: list };
@@ -595,7 +629,7 @@ export async function getBbpsBillersByCategory(ctx: CodeCraftsClientContext, cat
 export async function viewBbpsBill(
   ctx: CodeCraftsClientContext,
   input: { serviceId: string; opcode: string; orderId: string; customerFields: Record<string, string> },
-) {
+): Promise<CodeCraftsResult<Record<string, unknown>>> {
   if (ctx.environment === "sandbox") {
     return {
       ok: true,
@@ -629,7 +663,7 @@ export async function payBbpsBill(
     serviceType?: string;
     customerFields: Record<string, string>;
   },
-) {
+): Promise<CodeCraftsResult<{ TRNID?: string; OPRID?: string | null; status?: string }>> {
   if (ctx.environment === "sandbox") {
     const cust = Object.values(input.customerFields).join("");
     const simulatedFail = cust.endsWith("0000");
@@ -655,7 +689,19 @@ export async function payBbpsBill(
   });
 }
 
-export async function checkBbpsStatus(ctx: CodeCraftsClientContext, orderId: string) {
+export async function checkBbpsStatus(
+  ctx: CodeCraftsClientContext,
+  orderId: string,
+): Promise<
+  CodeCraftsResult<{
+    orderid: string;
+    opcode?: string;
+    amount?: string;
+    status: string;
+    trnid?: string;
+    bbps_ref?: string;
+  }>
+> {
   if (ctx.environment === "sandbox") {
     return {
       ok: true,
@@ -677,7 +723,9 @@ export async function checkBbpsStatus(ctx: CodeCraftsClientContext, orderId: str
 
 // ── AEPS Payout / Settlement API ─────────────────────────────────────────────
 
-export async function getAepsPayoutBanks(ctx: CodeCraftsClientContext) {
+export async function getAepsPayoutBanks(
+  ctx: CodeCraftsClientContext,
+): Promise<CodeCraftsResult<Array<{ code: string; name: string }>>> {
   if (ctx.environment === "sandbox") {
     return { ok: true, httpStatus: 200, status: "SUCCESS" as const, message: "Sandbox banks", data: SANDBOX_PAYOUT_BANKS };
   }
@@ -702,7 +750,15 @@ export async function executeAepsPayout(
     dmtMode: 1 | 2 | 3;
     accountType?: "saving" | "current";
   },
-) {
+): Promise<
+  CodeCraftsResult<{
+    txn_id: string;
+    status: string;
+    amount?: number;
+    operator_id?: string | null;
+    vendor_id?: string | null;
+  }>
+> {
   if (ctx.environment === "sandbox") {
     const simulatedFail = input.benAccount.endsWith("0000");
     return {
@@ -740,7 +796,18 @@ export async function executeAepsPayout(
   });
 }
 
-export async function checkAepsPayoutStatus(ctx: CodeCraftsClientContext, txnId: string) {
+export async function checkAepsPayoutStatus(
+  ctx: CodeCraftsClientContext,
+  txnId: string,
+): Promise<
+  CodeCraftsResult<{
+    txn_id: string;
+    status: string;
+    amount?: number;
+    operator_id?: string | null;
+    vendor_id?: string | null;
+  }>
+> {
   if (ctx.environment === "sandbox") {
     return {
       ok: true,
