@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import {
   calculateCryptoOrder,
   generateCryptoReference,
@@ -7,6 +8,17 @@ import {
   isValidWalletAddress,
   normalizeTxHash,
 } from "./crypto";
+import {
+  applyRateMarkup,
+  parseCoinGeckoInrPrices,
+  computeBinanceInrPrices,
+} from "../services/cryptoRateSync";
+import {
+  canonicalizeNowPaymentsPayload,
+  verifyNowPaymentsSignature,
+  verifyCoinPaymentsSignature,
+} from "./cryptoWebhook";
+import { mapAssetToProviderCurrency } from "../services/cryptoProviderClient";
 
 describe("crypto payments helpers", () => {
   it("calculates deposit INR → crypto with fee deduction", () => {
@@ -76,5 +88,50 @@ describe("crypto payments helpers", () => {
     assert.ok(depRef.startsWith("CRKD-"));
     assert.ok(payRef.startsWith("CRKP-"));
     assert.notEqual(depRef, payRef);
+  });
+
+  it("applies live rate markup and parses CoinGecko & Binance spot rates", () => {
+    assert.equal(applyRateMarkup(85, 1.5), 86.275);
+    assert.equal(applyRateMarkup(100, 0), 100);
+    assert.throws(() => applyRateMarkup(0, 1));
+
+    const cg = parseCoinGeckoInrPrices({
+      tether: { inr: 84.5 },
+      bitcoin: { inr: 8100000 },
+      ethereum: { inr: 290000 },
+    });
+    assert.equal(cg.USDT, 84.5);
+    assert.equal(cg.BTC, 8100000);
+    assert.equal(cg.ETH, 290000);
+
+    const bn = computeBinanceInrPrices(84.5, [
+      { symbol: "BTCUSDT", price: "95000" },
+      { symbol: "ETHUSDT", price: "3400" },
+      { symbol: "POLUSDT", price: "0.5" },
+    ]);
+    assert.equal(bn.USDT, 84.5);
+    assert.equal(bn.BTC, 8027500);
+    assert.equal(bn.ETH, 287300);
+    assert.equal(bn.POL, 42.25);
+    assert.equal(bn.MATIC, 42.25);
+    assert.equal(mapAssetToProviderCurrency("nowpayments", "USDT", "TRC-20"), "usdttrc20");
+    assert.equal(mapAssetToProviderCurrency("nowpayments", "USDT", "BEP-20"), "usdtbep20");
+    assert.equal(mapAssetToProviderCurrency("coinpayments", "USDT", "TRC-20"), "USDT.TRC20");
+  });
+
+  it("verifies NOWPayments and CoinPayments HMAC-SHA512 webhook signatures", () => {
+    const secret = "super-secret-ipn-key";
+    const npPayload = { z_field: "last", a_field: 123, nested: { b: 2, a: 1 } };
+    const canonical = JSON.stringify(canonicalizeNowPaymentsPayload(npPayload));
+    const npSig = createHmac("sha512", secret).update(canonical, "utf8").digest("hex");
+
+    assert.equal(verifyNowPaymentsSignature(npPayload, npSig, secret), true);
+    assert.equal(verifyNowPaymentsSignature(npPayload, "bad-sig", secret), false);
+    assert.equal(verifyNowPaymentsSignature({ ...npPayload, a_field: 999 }, npSig, secret), false);
+
+    const cpRaw = Buffer.from("status=100&invoice=CRKD-1&received_amount=10.5", "utf8");
+    const cpSig = createHmac("sha512", secret).update(cpRaw).digest("hex");
+    assert.equal(verifyCoinPaymentsSignature(cpRaw, cpSig, secret), true);
+    assert.equal(verifyCoinPaymentsSignature(cpRaw, "deadbeef", secret), false);
   });
 });

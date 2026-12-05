@@ -5,6 +5,7 @@ import {
   db,
   cryptoAssetsTable,
   cryptoProviderSettingsTable,
+  cryptoPaymentLinksTable,
   cryptoTransactionsTable,
   merchantsTable,
   merchantWalletsTable,
@@ -14,6 +15,9 @@ import {
 import { requireAuth, requireAdmin, requireSuperAdmin, requireAdminPermission } from "../middlewares/auth";
 import { resolveUserPermissions, checkPermission } from "../services/permissionResolver";
 import { encryptSecret } from "../helpers/cryptoUtils";
+import { syncCryptoAssetRates } from "../services/cryptoRateSync";
+import { createProviderDepositOrder } from "../services/cryptoProviderClient";
+import { createNowPaymentsOrder } from "../services/cryptoProviderClient";
 
 const router: IRouter = Router();
 router.use(requireAuth);
@@ -121,6 +125,10 @@ function serializeAsset(a: typeof cryptoAssetsTable.$inferSelect) {
     walletAddress: a.walletAddress,
     qrImageUrl: a.qrImageUrl,
     inrRate: num(a.inrRate),
+    autoRateEnabled: a.autoRateEnabled,
+    rateMarkupPct: num(a.rateMarkupPct),
+    lastRateSyncedAt: a.lastRateSyncedAt,
+    rateSource: a.rateSource,
     minDeposit: num(a.minDeposit),
     maxDeposit: num(a.maxDeposit),
     minPayout: num(a.minPayout),
@@ -361,9 +369,14 @@ router.post("/deposits", async (req, res, next) => {
       return;
     }
 
-    if (settings.mode === "provider_api") {
+    const useNowPayments = Boolean(
+      settings.provider === "nowpayments" &&
+      settings.apiKeyEncrypted &&
+      (settings.mode === "provider_api" || settings.autoCreditEnabled),
+    );
+    if (settings.mode === "provider_api" && !useNowPayments) {
       res.status(503).json({
-        error: "Provider-API-only mode is active, but external provider invoice generation is not yet live. Switch Operating Mode to Hybrid or Direct Wallets in Admin → Crypto Payments → Gateway Settings.",
+        error: "Provider-API-only mode requires NOWPayments API key configuration. Configure API key or switch Operating Mode to Hybrid / Direct Wallets.",
       });
       return;
     }
@@ -392,7 +405,7 @@ router.post("/deposits", async (req, res, next) => {
       return;
     }
 
-    if (!asset.walletAddress.trim()) {
+    if (!useNowPayments && !asset.walletAddress.trim()) {
       res.status(400).json({
         error: `Company deposit wallet for ${asset.symbol} (${asset.network}) is not configured yet. Please ask Admin to configure the deposit address.`,
       });
@@ -422,24 +435,52 @@ router.post("/deposits", async (req, res, next) => {
       return;
     }
 
+    const referenceId = generateCryptoReference("deposit");
     const expiresAt = new Date(Date.now() + DEPOSIT_QUOTE_TTL_MS);
+
+    let destAddress = asset.walletAddress.trim();
+    let finalCryptoAmount = calc.cryptoAmount;
+    let providerName = "direct_wallet";
+    let providerOrderId: string | null = null;
+
+    if (useNowPayments && settings.apiKeyEncrypted) {
+      try {
+        const inv = await createNowPaymentsOrder({
+          environment: settings.environment === "live" ? "live" : "sandbox",
+          apiKeyEncrypted: settings.apiKeyEncrypted,
+          referenceId,
+          inrAmount: calc.inrAmount,
+          symbol: asset.symbol,
+          network: asset.network,
+          ipnCallbackUrl: settings.webhookUrl ?? undefined,
+        });
+        destAddress = inv.payAddress;
+        finalCryptoAmount = inv.payAmount;
+        providerName = "nowpayments";
+        providerOrderId = inv.providerOrderId;
+      } catch (err: any) {
+        res.status(502).json({ error: err?.message ?? "Failed to create external provider crypto invoice" });
+        return;
+      }
+    }
 
     const [created] = await db
       .insert(cryptoTransactionsTable)
       .values({
-        referenceId: generateCryptoReference("deposit"),
+        referenceId,
         merchantId: user.merchantId,
         direction: "deposit",
         assetId: asset.id,
         symbol: asset.symbol,
         network: asset.network,
-        cryptoAmount: fmt8(calc.cryptoAmount),
+        cryptoAmount: fmt8(finalCryptoAmount),
         inrRate: asset.inrRate,
         inrAmount: fmt2(calc.inrAmount),
         feeInr: fmt2(calc.feeInr),
         netInrAmount: fmt2(calc.netInrAmount),
-        destinationAddress: asset.walletAddress.trim(),
-        provider: "direct_wallet",
+        destinationAddress: destAddress,
+        provider: providerName,
+        providerOrderId,
         status: "pending",
         expiresAt,
         remarks: typeof remarks === "string" ? remarks.trim().slice(0, 500) || null : null,
@@ -806,6 +847,211 @@ router.post("/payouts", async (req, res, next) => {
   }
 });
 
+// ── Merchant Crypto Payment Links ───────────────────────────────────────────
+
+function serializePaymentLink(l: typeof cryptoPaymentLinksTable.$inferSelect) {
+  const isExpired =
+    l.status === "active" && Boolean(l.expiresAt && new Date(l.expiresAt).getTime() < Date.now());
+  return {
+    id: l.id,
+    slug: l.slug,
+    merchantId: l.merchantId,
+    title: l.title,
+    description: l.description,
+    amountInr: l.amountInr != null ? num(l.amountInr) : null,
+    customerName: l.customerName,
+    customerEmail: l.customerEmail,
+    allowedSymbols: l.allowedSymbols,
+    isSingleUse: l.isSingleUse,
+    status: isExpired ? "expired" : l.status,
+    usageCount: l.usageCount,
+    totalCollectedInr: num(l.totalCollectedInr),
+    expiresAt: l.expiresAt,
+    createdAt: l.createdAt,
+    updatedAt: l.updatedAt,
+  };
+}
+
+// GET /api/crypto/payment-links — merchant's shareable crypto checkout links
+router.get("/payment-links", async (req, res, next) => {
+  try {
+    const user = (req as any).user;
+    if (user.role !== "merchant" || !user.merchantId) {
+      res.status(403).json({ error: "Merchant access only" });
+      return;
+    }
+
+    const rows = await db
+      .select()
+      .from(cryptoPaymentLinksTable)
+      .where(eq(cryptoPaymentLinksTable.merchantId, user.merchantId))
+      .orderBy(desc(cryptoPaymentLinksTable.createdAt))
+      .limit(100);
+
+    res.json({ links: rows.map(serializePaymentLink) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/crypto/payment-links — create a hosted crypto checkout link
+router.post("/payment-links", async (req, res, next) => {
+  try {
+    const user = (req as any).user;
+    if (user.role !== "merchant" || !user.merchantId) {
+      res.status(403).json({ error: "Merchant access only" });
+      return;
+    }
+
+    const [merchant] = await db
+      .select({ id: merchantsTable.id, status: merchantsTable.status })
+      .from(merchantsTable)
+      .where(eq(merchantsTable.id, user.merchantId))
+      .limit(1);
+    if (!merchant || merchant.status !== "approved") {
+      res.status(403).json({ error: "Merchant account must be approved to create crypto payment links" });
+      return;
+    }
+
+    const { title, description, amountInr, allowedSymbols, isSingleUse, expiresInHours } = req.body as {
+      title?: string;
+      description?: string;
+      amountInr?: number | string | null;
+      allowedSymbols?: string;
+      isSingleUse?: boolean;
+      expiresInHours?: number | null;
+    };
+
+    const cleanTitle = typeof title === "string" ? title.trim().slice(0, 120) : "";
+    if (!cleanTitle) {
+      res.status(400).json({ error: "Link title is required" });
+      return;
+    }
+
+    const cleanSymbols =
+      typeof allowedSymbols === "string" && allowedSymbols.trim()
+        ? allowedSymbols
+            .split(",")
+            .map((s) => s.trim().toUpperCase())
+            .filter(Boolean)
+            .slice(0, 20)
+            .join(",")
+        : null;
+
+    let fixedAmount: string | null = null;
+    if (amountInr !== undefined && amountInr !== null && String(amountInr).trim() !== "") {
+      const parsed = Number(amountInr);
+      if (!Number.isFinite(parsed) || parsed <= 0) {
+        res.status(400).json({ error: "Fixed INR amount must be a positive number" });
+        return;
+      }
+      const eligibleAssets = await db
+        .select({
+          symbol: cryptoAssetsTable.symbol,
+          minDeposit: cryptoAssetsTable.minDeposit,
+          maxDeposit: cryptoAssetsTable.maxDeposit,
+        })
+        .from(cryptoAssetsTable)
+        .where(and(eq(cryptoAssetsTable.isEnabled, true), eq(cryptoAssetsTable.depositEnabled, true)));
+
+      const allowedSet = cleanSymbols ? new Set(cleanSymbols.split(",")) : null;
+      const filteredAssets = eligibleAssets.filter(
+        (a) => !allowedSet || allowedSet.has(a.symbol.toUpperCase()),
+      );
+      const minAccepted =
+        filteredAssets.length > 0
+          ? Math.min(...filteredAssets.map((a) => num(a.minDeposit)))
+          : 500;
+      const maxAccepted =
+        filteredAssets.length > 0
+          ? Math.max(...filteredAssets.map((a) => num(a.maxDeposit)))
+          : 1000000;
+      const matchesAny = filteredAssets.some(
+        (a) => parsed >= num(a.minDeposit) && parsed <= num(a.maxDeposit),
+      );
+      if (filteredAssets.length === 0 || !matchesAny) {
+        res.status(400).json({
+          error: `Fixed INR amount must fall within at least one enabled cryptocurrency's deposit limits (₹${minAccepted.toLocaleString("en-IN")} – ₹${maxAccepted.toLocaleString("en-IN")})`,
+        });
+        return;
+      }
+      fixedAmount = fmt2(parsed);
+    }
+
+    let expiresAt: Date | null = null;
+    if (expiresInHours !== undefined && expiresInHours !== null && Number(expiresInHours) > 0) {
+      const hrs = Math.min(24 * 365, Math.max(1, Number(expiresInHours)));
+      expiresAt = new Date(Date.now() + hrs * 3600 * 1000);
+    }
+
+    const slug = `rkc-${randomBytes(5).toString("hex")}`;
+
+    const [created] = await db
+      .insert(cryptoPaymentLinksTable)
+      .values({
+        slug,
+        merchantId: user.merchantId,
+        title: cleanTitle,
+        description: typeof description === "string" ? description.trim().slice(0, 500) || null : null,
+        amountInr: fixedAmount,
+        allowedSymbols: cleanSymbols,
+        isSingleUse: Boolean(isSingleUse),
+        status: "active",
+        expiresAt,
+      })
+      .returning();
+
+    req.log.info({ merchantId: user.merchantId, slug }, "crypto_payment_link_created");
+    res.status(201).json({ link: serializePaymentLink(created!) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PATCH /api/crypto/payment-links/:id — pause or reactivate link
+router.patch("/payment-links/:id", async (req, res, next) => {
+  try {
+    const user = (req as any).user;
+    if (user.role !== "merchant" || !user.merchantId) {
+      res.status(403).json({ error: "Merchant access only" });
+      return;
+    }
+
+    const id = parseInt(req.params["id"] as string, 10);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid link id" });
+      return;
+    }
+
+    const { status } = req.body as { status?: string };
+    if (status !== "active" && status !== "paused") {
+      res.status(400).json({ error: "Status must be 'active' or 'paused'" });
+      return;
+    }
+
+    const [updated] = await db
+      .update(cryptoPaymentLinksTable)
+      .set({ status, updatedAt: new Date() })
+      .where(
+        and(
+          eq(cryptoPaymentLinksTable.id, id),
+          eq(cryptoPaymentLinksTable.merchantId, user.merchantId),
+          ne(cryptoPaymentLinksTable.status, "paid"),
+        ),
+      )
+      .returning();
+
+    if (!updated) {
+      res.status(404).json({ error: "Crypto payment link not found or already completed" });
+      return;
+    }
+
+    res.json({ link: serializePaymentLink(updated) });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // ADMIN / SUPER ADMIN ROUTES
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -909,6 +1155,8 @@ router.post("/admin/assets", requireAdmin, requireSuperAdmin, async (req, res, n
     const maxPayout = Number(body.maxPayout ?? 1000000);
     const depositFeePct = Number(body.depositFeePct ?? 0.5);
     const payoutFeePct = Number(body.payoutFeePct ?? 0.75);
+    const rateMarkupPct = Number(body.rateMarkupPct ?? 1.0);
+    const autoRateEnabled = body.autoRateEnabled !== false;
     const confirmationsRequired = parseInt(String(body.confirmationsRequired ?? 1), 10);
 
     if (!Number.isFinite(minDeposit) || !Number.isFinite(maxDeposit) || minDeposit < 1 || maxDeposit < minDeposit) {
@@ -927,6 +1175,10 @@ router.post("/admin/assets", requireAdmin, requireSuperAdmin, async (req, res, n
       res.status(400).json({ error: "payoutFeePct must be between 0 and 25" });
       return;
     }
+    if (!Number.isFinite(rateMarkupPct) || rateMarkupPct < -10 || rateMarkupPct > 25) {
+      res.status(400).json({ error: "rateMarkupPct must be between -10 and 25" });
+      return;
+    }
 
     const [created] = await db
       .insert(cryptoAssetsTable)
@@ -936,6 +1188,9 @@ router.post("/admin/assets", requireAdmin, requireSuperAdmin, async (req, res, n
         name,
         walletAddress,
         inrRate: inrRate.toFixed(4),
+        autoRateEnabled,
+        rateMarkupPct: rateMarkupPct.toFixed(3),
+        rateSource: "manual",
         minDeposit: fmt2(minDeposit),
         maxDeposit: fmt2(maxDeposit),
         minPayout: fmt2(minPayout),
@@ -1008,6 +1263,18 @@ router.put("/admin/assets/:id", requireAdmin, requireSuperAdmin, async (req, res
         return;
       }
       update.inrRate = rate.toFixed(4);
+      update.rateSource = "manual";
+    }
+    if (typeof body.autoRateEnabled === "boolean") {
+      update.autoRateEnabled = body.autoRateEnabled;
+    }
+    if (body.rateMarkupPct !== undefined) {
+      const markup = Number(body.rateMarkupPct);
+      if (!Number.isFinite(markup) || markup < -10 || markup > 25) {
+        res.status(400).json({ error: "rateMarkupPct must be between -10 and 25" });
+        return;
+      }
+      update.rateMarkupPct = markup.toFixed(3);
     }
     const nextMinDeposit = body.minDeposit !== undefined ? Number(body.minDeposit) : num(existing.minDeposit);
     const nextMaxDeposit = body.maxDeposit !== undefined ? Number(body.maxDeposit) : num(existing.maxDeposit);
@@ -1122,14 +1389,52 @@ router.put("/admin/provider-settings", requireAdmin, requireSuperAdmin, async (r
     if (typeof body.webhookUrl === "string") {
       update.webhookUrl = body.webhookUrl.trim().slice(0, 500) || null;
     }
+    const nextProvider =
+      typeof update.provider === "string" ? update.provider : current.provider;
+    const nextEnvironment =
+      typeof update.environment === "string" ? update.environment : current.environment;
+    const providerChanged = nextProvider !== current.provider;
+    const suppliedApiKey = typeof body.apiKey === "string" && body.apiKey.trim().length > 0;
+    const suppliedIpnSecret = typeof body.ipnSecret === "string" && body.ipnSecret.trim().length > 0;
+
+    // Switching providers invalidates stale credentials unless replacements are supplied
+    if (providerChanged) {
+      if (!suppliedApiKey) update.apiKeyEncrypted = null;
+      if (!suppliedIpnSecret) update.ipnSecretEncrypted = null;
+    }
+
+    const hasEffectiveApiKey = suppliedApiKey || (!providerChanged && Boolean(current.apiKeyEncrypted));
+    const hasEffectiveIpnSecret = suppliedIpnSecret || (!providerChanged && Boolean(current.ipnSecretEncrypted));
+
     if (typeof body.isEnabled === "boolean") update.isEnabled = body.isEnabled;
     if (body.autoCreditEnabled === true) {
-      res.status(400).json({
-        error: "Automatic webhook credit is not yet active; keep autoCreditEnabled disabled until provider IPN webhooks are configured.",
-      });
-      return;
+      if (nextProvider !== "nowpayments") {
+        res.status(400).json({
+          error: "Automatic IPN webhook credit is currently supported for NOWPayments live orders. Select NOWPayments to enable auto-credit.",
+        });
+        return;
+      }
+      if (nextEnvironment !== "live") {
+        res.status(400).json({
+          error: "Auto-credit webhook settlement is restricted to the live environment so sandbox callbacks never credit real merchant wallets.",
+        });
+        return;
+      }
+      if (!hasEffectiveApiKey || !hasEffectiveIpnSecret) {
+        res.status(400).json({
+          error: "Configure both the NOWPayments API Key and IPN Secret before enabling automatic webhook credit.",
+        });
+        return;
+      }
+      update.autoCreditEnabled = true;
+    } else if (
+      body.autoCreditEnabled === false ||
+      nextProvider !== "nowpayments" ||
+      nextEnvironment !== "live" ||
+      (providerChanged && (!suppliedApiKey || !suppliedIpnSecret))
+    ) {
+      update.autoCreditEnabled = false;
     }
-    if (body.autoCreditEnabled === false) update.autoCreditEnabled = false;
 
     if (typeof body.apiKey === "string" && body.apiKey.trim()) {
       update.apiKeyEncrypted = encryptSecret(body.apiKey.trim());
@@ -1170,6 +1475,23 @@ router.put("/admin/provider-settings", requireAdmin, requireSuperAdmin, async (r
     });
   } catch (err) {
     next(err);
+  }
+});
+
+// POST /api/crypto/admin/sync-rates — Super Admin manual trigger for live CoinGecko/Binance INR rates
+router.post("/admin/sync-rates", requireAdmin, requireSuperAdmin, async (req, res, next) => {
+  try {
+    const actor = (req as any).user;
+    const result = await syncCryptoAssetRates({
+      actorId: actor?.id ?? null,
+      actorEmail: actor?.email ?? null,
+      ipAddress: req.ip ?? null,
+      recordAudit: true,
+    });
+    res.json(result);
+  } catch (err: any) {
+    req.log.warn({ err }, "crypto_manual_rate_sync_failed");
+    res.status(502).json({ error: err?.message ?? "Failed to sync live market rates" });
   }
 });
 
@@ -1394,6 +1716,17 @@ router.post("/admin/transactions/:id/approve", ...requireCryptoAdmin, async (req
           return { statusCode: 409 as const, error: "This blockchain TXID is already linked to another transaction" };
         }
 
+        if (raw.payment_link_id) {
+          const linkId = Number(raw.payment_link_id);
+          const lockedLinks = await tx.execute(
+            sql`SELECT id, is_single_use, usage_count, status FROM crypto_payment_links WHERE id = ${linkId} FOR UPDATE`,
+          );
+          const lockedLink = lockedLinks.rows?.[0] as Record<string, any> | undefined;
+          if (lockedLink && lockedLink.is_single_use && Number(lockedLink.usage_count ?? 0) >= 1) {
+            return { statusCode: 409 as const, error: "Single-use payment link has already been settled" };
+          }
+        }
+
         await tx.insert(merchantWalletsTable).values({ merchantId }).onConflictDoNothing();
         const wRows = await tx.execute(
           sql`SELECT available_balance, pending_balance, total_collection, total_charges FROM merchant_wallets WHERE merchant_id = ${merchantId} FOR UPDATE`,
@@ -1443,6 +1776,19 @@ router.post("/admin/transactions/:id/approve", ...requireCryptoAdmin, async (req
           })
           .where(eq(cryptoTransactionsTable.id, id))
           .returning();
+
+        if (raw.payment_link_id) {
+          const linkId = Number(raw.payment_link_id);
+          await tx
+            .update(cryptoPaymentLinksTable)
+            .set({
+              usageCount: sql`${cryptoPaymentLinksTable.usageCount} + 1`,
+              totalCollectedInr: sql`${cryptoPaymentLinksTable.totalCollectedInr} + ${fmt2(inrAmount)}::numeric`,
+              status: sql`CASE WHEN ${cryptoPaymentLinksTable.isSingleUse} = true THEN 'paid' ELSE ${cryptoPaymentLinksTable.status} END`,
+              updatedAt: new Date(),
+            })
+            .where(eq(cryptoPaymentLinksTable.id, linkId));
+        }
 
         await tx.insert(auditLogsTable).values({
           adminId: actor?.id ?? null,

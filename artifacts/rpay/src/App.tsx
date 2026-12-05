@@ -160,6 +160,7 @@ import AdminRazorpayAnalytics from "@/pages/admin/razorpay-analytics";
 import AdminRazorpayRefunds from "@/pages/admin/razorpay-refunds";
 import AdminCashfreePayinRecon from "@/pages/admin/cashfree-payin-recon";
 import PayPage from "@/pages/pay";
+import CryptoPayPage from "@/pages/crypto-pay";
 import QrPayPage from "@/pages/qr-pay";
 import VaPayPage from "@/pages/va-pay";
 import CheckoutPage from "@/pages/checkout";
@@ -707,6 +708,7 @@ function Router() {
       <Route path="/upi-collection-api"><PublicPage component={UpiCollectionApi} /></Route>
 
       <Route path="/pay/:slug" component={PayPage} />
+      <Route path="/crypto-pay/:slug" component={CryptoPayPage} />
       <Route path="/qr/:id" component={QrPayPage} />
       <Route path="/va/:id" component={VaPayPage} />
       <Route path="/checkout" component={CheckoutPage} />

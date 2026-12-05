@@ -3269,7 +3269,7 @@ async function runGuard(executor: GuardExecutor = db): Promise<void> {
     logger.info({ table: "merchant_portal_transactions" }, "schema_guard_table_created");
   });
 
-  // ── Crypto Payments module (crypto_assets, crypto_provider_settings, crypto_transactions) ─
+  // ── Crypto Payments module (crypto_assets, crypto_provider_settings, crypto_payment_links, crypto_transactions) ─
   await block("crypto_assets_table", async () => {
     await exec.execute(sql`
       CREATE TABLE IF NOT EXISTS crypto_assets (
@@ -3280,6 +3280,10 @@ async function runGuard(executor: GuardExecutor = db): Promise<void> {
         wallet_address         TEXT NOT NULL DEFAULT '',
         qr_image_url           TEXT,
         inr_rate               NUMERIC(18,4) NOT NULL DEFAULT 0,
+        auto_rate_enabled      BOOLEAN NOT NULL DEFAULT true,
+        rate_markup_pct        NUMERIC(6,3) NOT NULL DEFAULT 1.000,
+        last_rate_synced_at    TIMESTAMPTZ,
+        rate_source            TEXT NOT NULL DEFAULT 'manual',
         min_deposit            NUMERIC(18,2) NOT NULL DEFAULT 500,
         max_deposit            NUMERIC(18,2) NOT NULL DEFAULT 1000000,
         min_payout             NUMERIC(18,2) NOT NULL DEFAULT 500,
@@ -3297,6 +3301,10 @@ async function runGuard(executor: GuardExecutor = db): Promise<void> {
         UNIQUE (symbol, network)
       )
     `);
+    await exec.execute(sql`ALTER TABLE crypto_assets ADD COLUMN IF NOT EXISTS auto_rate_enabled BOOLEAN NOT NULL DEFAULT true`);
+    await exec.execute(sql`ALTER TABLE crypto_assets ADD COLUMN IF NOT EXISTS rate_markup_pct NUMERIC(6,3) NOT NULL DEFAULT 1.000`);
+    await exec.execute(sql`ALTER TABLE crypto_assets ADD COLUMN IF NOT EXISTS last_rate_synced_at TIMESTAMPTZ`);
+    await exec.execute(sql`ALTER TABLE crypto_assets ADD COLUMN IF NOT EXISTS rate_source TEXT NOT NULL DEFAULT 'manual'`);
     logger.info({ table: "crypto_assets" }, "schema_guard_table_created");
   });
 
@@ -3323,6 +3331,32 @@ async function runGuard(executor: GuardExecutor = db): Promise<void> {
     logger.info({ table: "crypto_provider_settings" }, "schema_guard_table_created");
   });
 
+  await block("crypto_payment_links_table", async () => {
+    await exec.execute(sql`
+      CREATE TABLE IF NOT EXISTS crypto_payment_links (
+        id                  SERIAL PRIMARY KEY,
+        slug                TEXT NOT NULL UNIQUE,
+        merchant_id         INTEGER NOT NULL REFERENCES merchants(id) ON DELETE CASCADE,
+        title               TEXT NOT NULL,
+        description         TEXT,
+        amount_inr          NUMERIC(18,2),
+        customer_name       TEXT,
+        customer_email      TEXT,
+        allowed_symbols     TEXT,
+        is_single_use       BOOLEAN NOT NULL DEFAULT false,
+        status              TEXT NOT NULL DEFAULT 'active',
+        usage_count         INTEGER NOT NULL DEFAULT 0,
+        total_collected_inr NUMERIC(18,2) NOT NULL DEFAULT 0,
+        expires_at          TIMESTAMPTZ,
+        created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await exec.execute(sql`CREATE INDEX IF NOT EXISTS crypto_links_merchant_created_idx ON crypto_payment_links(merchant_id, created_at)`);
+    await exec.execute(sql`CREATE INDEX IF NOT EXISTS crypto_links_status_idx ON crypto_payment_links(status)`);
+    logger.info({ table: "crypto_payment_links" }, "schema_guard_table_created");
+  });
+
   await block("crypto_transactions_table", async () => {
     await exec.execute(sql`
       CREATE TABLE IF NOT EXISTS crypto_transactions (
@@ -3330,6 +3364,8 @@ async function runGuard(executor: GuardExecutor = db): Promise<void> {
         reference_id        TEXT NOT NULL UNIQUE,
         idempotency_key     TEXT,
         merchant_id         INTEGER NOT NULL REFERENCES merchants(id) ON DELETE CASCADE,
+        payment_link_id     INTEGER REFERENCES crypto_payment_links(id) ON DELETE SET NULL,
+        public_token        TEXT UNIQUE,
         direction           TEXT NOT NULL,
         asset_id            INTEGER REFERENCES crypto_assets(id) ON DELETE SET NULL,
         symbol              TEXT NOT NULL,
@@ -3359,9 +3395,12 @@ async function runGuard(executor: GuardExecutor = db): Promise<void> {
     `);
     await exec.execute(sql`ALTER TABLE crypto_transactions ADD COLUMN IF NOT EXISTS idempotency_key TEXT`);
     await exec.execute(sql`ALTER TABLE crypto_transactions ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ`);
+    await exec.execute(sql`ALTER TABLE crypto_transactions ADD COLUMN IF NOT EXISTS payment_link_id INTEGER REFERENCES crypto_payment_links(id) ON DELETE SET NULL`);
+    await exec.execute(sql`ALTER TABLE crypto_transactions ADD COLUMN IF NOT EXISTS public_token TEXT`);
     await exec.execute(sql`CREATE INDEX IF NOT EXISTS crypto_txns_merchant_created_idx ON crypto_transactions(merchant_id, created_at)`);
     await exec.execute(sql`CREATE INDEX IF NOT EXISTS crypto_txns_status_direction_idx ON crypto_transactions(status, direction)`);
     await exec.execute(sql`CREATE INDEX IF NOT EXISTS crypto_txns_tx_hash_idx ON crypto_transactions(tx_hash)`);
+    await exec.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS crypto_txns_public_token_uniq ON crypto_transactions(public_token) WHERE public_token IS NOT NULL`);
     await exec.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS crypto_txns_active_tx_hash_uniq ON crypto_transactions (LOWER(tx_hash)) WHERE tx_hash IS NOT NULL AND status NOT IN ('rejected', 'expired')`);
     await exec.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS crypto_txns_merchant_idempotency_uniq ON crypto_transactions (merchant_id, idempotency_key) WHERE idempotency_key IS NOT NULL`);
     logger.info({ table: "crypto_transactions" }, "schema_guard_table_created");
