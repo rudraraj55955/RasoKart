@@ -5,6 +5,12 @@ import { DEMO_CREDENTIALS } from "@workspace/demo-credentials";
 import { logger } from "./lib/logger";
 import { ensureSchemaGuard } from "./lib/schemaGuard";
 import {
+  getBootstrapAdminPassword,
+  isBootstrapAdminEmail,
+  isValidBcryptHash,
+  shouldPreserveCustomAdminPassword,
+} from "./lib/adminPasswordPolicy";
+import {
   db,
   usersTable,
   merchantsTable,
@@ -189,6 +195,7 @@ async function verifyDemoCredentials() {
     .select({
       email: usersTable.email,
       passwordHash: usersTable.passwordHash,
+      passwordUpdatedAt: usersTable.passwordUpdatedAt,
       role: usersTable.role,
       isActive: usersTable.isActive,
     })
@@ -210,7 +217,16 @@ async function verifyDemoCredentials() {
       continue;
     }
 
-    const passwordOk = row.passwordHash ? await bcrypt.compare(cred.password, row.passwordHash) : false;
+    const customAdminRotated =
+      isBootstrapAdminEmail(cred.email) && shouldPreserveCustomAdminPassword(row);
+    const expectedPassword = isBootstrapAdminEmail(cred.email)
+      ? getBootstrapAdminPassword()
+      : cred.password;
+    const passwordOk = customAdminRotated
+      ? true
+      : row.passwordHash
+      ? await bcrypt.compare(expectedPassword, row.passwordHash)
+      : false;
     const roleOk = row.role === cred.role;
     const activeOk = row.isActive;
 
@@ -257,16 +273,53 @@ export async function seed() {
   console.log("Plans seeded");
 
   // ── Users & Merchants ────────────────────────────────────────────────────
-  const adminHash = await bcrypt.hash("Admin@123456", 10);
+  const bootstrapAdminPassword = getBootstrapAdminPassword();
+  const adminHash = await bcrypt.hash(bootstrapAdminPassword, 10);
   // Pre-compute once so the same hash is used in both insert and upsert update
   const merchantHash = await bcrypt.hash("Merchant@123456", 10);
+
+  const [existingAdmin] = await db
+    .select({
+      id: usersTable.id,
+      passwordHash: usersTable.passwordHash,
+      passwordUpdatedAt: usersTable.passwordUpdatedAt,
+    })
+    .from(usersTable)
+    .where(eq(usersTable.email, "admin@rasokart.com"))
+    .limit(1);
+
+  const existingMatchesBootstrap =
+    existingAdmin?.passwordHash && isValidBcryptHash(existingAdmin.passwordHash)
+      ? await bcrypt.compare(bootstrapAdminPassword, existingAdmin.passwordHash)
+      : false;
+  // If an existing unrotated admin's stored hash no longer matches the configured
+  // bootstrap password (e.g., ADMIN_BOOTSTRAP_PASSWORD was rotated), bump
+  // passwordUpdatedAt so previously issued Super Admin JWTs are invalidated.
+  const shouldInvalidateOldBootstrapTokens =
+    Boolean(existingAdmin) &&
+    !shouldPreserveCustomAdminPassword(existingAdmin) &&
+    !existingMatchesBootstrap;
 
   const [admin] = await db
     .insert(usersTable)
     .values({ email: "admin@rasokart.com", passwordHash: adminHash, name: "Super Admin", role: "admin", isActive: true, isSuperAdmin: true })
-    // Always reset password hash + active status so production re-seed always works
-    .onConflictDoUpdate({ target: usersTable.email, set: { passwordHash: adminHash, name: "Super Admin", role: "admin", isActive: true, isSuperAdmin: true } })
+    .onConflictDoUpdate({
+      target: usersTable.email,
+      set: {
+        passwordHash: sql`CASE WHEN (${usersTable.passwordUpdatedAt} IS NOT NULL AND ${usersTable.passwordHash} ~ '^\\$2[aby]\\$[0-9]{2}\\$[./A-Za-z0-9]{53}$') OR ${existingMatchesBootstrap} THEN ${usersTable.passwordHash} ELSE ${adminHash} END`,
+        passwordUpdatedAt: shouldInvalidateOldBootstrapTokens
+          ? sql`COALESCE(${usersTable.passwordUpdatedAt}, NOW())`
+          : sql`${usersTable.passwordUpdatedAt}`,
+        name: "Super Admin",
+        role: "admin",
+        isActive: true,
+        isSuperAdmin: true,
+      },
+    })
     .returning();
+  if (shouldPreserveCustomAdminPassword(admin)) {
+    logger.info({ email: admin.email }, "Preserved custom Super Admin password (passwordUpdatedAt is set)");
+  }
   console.log("Admin:", admin.email);
 
   // Demo merchant accounts (merchant@demo.com / merchant2@demo.com) are

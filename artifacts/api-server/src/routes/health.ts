@@ -6,6 +6,11 @@ import { DEMO_CREDENTIALS } from "@workspace/demo-credentials";
 import { logger } from "../lib/logger";
 import { isServerInitialized } from "../lib/startupState";
 import { getSchemaGuardStatus } from "../lib/schemaGuard";
+import {
+  getBootstrapAdminPassword,
+  isBootstrapAdminEmail,
+  shouldPreserveCustomAdminPassword,
+} from "../lib/adminPasswordPolicy";
 
 // Injected at build time by esbuild define (see build.mjs).
 // Falls back to env vars in development, then sensible defaults.
@@ -170,6 +175,7 @@ router.get("/healthz/deep", async (_req, res) => {
           .select({
             email: usersTable.email,
             passwordHash: usersTable.passwordHash,
+            passwordUpdatedAt: usersTable.passwordUpdatedAt,
             role: usersTable.role,
             isActive: usersTable.isActive,
           })
@@ -190,7 +196,16 @@ router.get("/healthz/deep", async (_req, res) => {
             continue;
           }
 
-          const passwordOk = row.passwordHash ? await bcrypt.compare(cred.password, row.passwordHash) : false;
+          const customAdminRotated =
+            isBootstrapAdminEmail(cred.email) && shouldPreserveCustomAdminPassword(row);
+          const expectedPassword = isBootstrapAdminEmail(cred.email)
+            ? getBootstrapAdminPassword()
+            : cred.password;
+          const passwordOk = customAdminRotated
+            ? true
+            : row.passwordHash
+            ? await bcrypt.compare(expectedPassword, row.passwordHash)
+            : false;
           const roleOk = row.role === cred.role;
           const activeOk = row.isActive;
 
