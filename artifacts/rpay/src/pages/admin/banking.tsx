@@ -474,11 +474,11 @@ export default function AdminBankingPage() {
                       All banking services are locked by default. Toggle individual services ON for specific merchants — only granted services appear in their portal.
                     </CardDescription>
                   </div>
-                  <div className="relative w-full sm:w-64">
+                  <div className="relative w-full md:w-64 shrink-0">
                     <Search className="w-4 h-4 absolute left-3 top-2.5 text-muted-foreground" />
                     <Input
                       placeholder="Search merchant or email..."
-                      className="pl-9"
+                      className="pl-9 w-full"
                       value={merchantSearch}
                       onChange={(e) => setMerchantSearch(e.target.value)}
                     />

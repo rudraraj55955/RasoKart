@@ -238,9 +238,9 @@
 
 /* Mobile touch-target improvements */
 @media (max-width: 767px) {
-  /* Ensure tap targets are at least 44px tall (Apple HIG / WCAG) */
-  button:not([data-no-touch-expand]),
-  [role="button"]:not([data-no-touch-expand]),
+  /* Ensure tap targets are at least 44px tall (Apple HIG / WCAG), excluding compact switches & checkboxes */
+  button:not([data-no-touch-expand]):not([role="switch"]):not([role="checkbox"]),
+  [role="button"]:not([data-no-touch-expand]):not([role="switch"]):not([role="checkbox"]),
   .btn {
     min-height: 2.75rem;
   }
