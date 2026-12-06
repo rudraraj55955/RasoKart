@@ -121,6 +121,7 @@ import cryptoRouter from "./crypto";
 import cryptoWebhookRouter from "./cryptoWebhook";
 import cryptoPublicRouter from "./cryptoPublic";
 import bankingRouter from "./banking";
+import bankingPhase2Router from "./bankingPhase2";
 import bankingWebhookRouter from "./bankingWebhook";
 
 const router: IRouter = Router();
@@ -331,6 +332,7 @@ router.use("/crypto", cryptoRouter);
 // Public Banking & Utility provider callbacks (must be before JWT-guarded /banking)
 router.use("/banking/webhooks", bankingWebhookRouter);
 router.use("/banking", bankingRouter);
+router.use("/banking", bankingPhase2Router);
 
 // Dev-only test support: OTP capture helper.
 // NEVER reachable in production — guarded both here and inside the handler.

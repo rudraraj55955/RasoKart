@@ -3452,6 +3452,9 @@ async function runGuard(executor: GuardExecutor = db): Promise<void> {
         aeps_outlet_id       TEXT,
         dmt_outlet_id        TEXT,
         ekyc_status          TEXT NOT NULL DEFAULT 'not_started',
+        aeps_ekyc_status     TEXT NOT NULL DEFAULT 'not_started',
+        dmt_ekyc_status      TEXT NOT NULL DEFAULT 'not_started',
+        aeps_last_tfa_at     TIMESTAMPTZ,
         notes                TEXT,
         granted_by           INTEGER,
         granted_at           TIMESTAMPTZ,
@@ -3459,6 +3462,9 @@ async function runGuard(executor: GuardExecutor = db): Promise<void> {
         updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `);
+    await exec.execute(sql`ALTER TABLE banking_merchant_permissions ADD COLUMN IF NOT EXISTS aeps_ekyc_status TEXT NOT NULL DEFAULT 'not_started'`);
+    await exec.execute(sql`ALTER TABLE banking_merchant_permissions ADD COLUMN IF NOT EXISTS dmt_ekyc_status TEXT NOT NULL DEFAULT 'not_started'`);
+    await exec.execute(sql`ALTER TABLE banking_merchant_permissions ADD COLUMN IF NOT EXISTS aeps_last_tfa_at TIMESTAMPTZ`);
     await exec.execute(sql`CREATE INDEX IF NOT EXISTS banking_merchant_perms_ekyc_idx ON banking_merchant_permissions(ekyc_status)`);
     logger.info({ table: "banking_merchant_permissions" }, "schema_guard_table_created");
   });

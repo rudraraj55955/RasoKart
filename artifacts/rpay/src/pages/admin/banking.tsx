@@ -323,6 +323,20 @@ export default function AdminBankingPage() {
     onError: (err: Error) => toast.error(err.message),
   });
 
+  const manualResolveMutation = useMutation({
+    mutationFn: ({ txnId, targetStatus, bankRrn }: { txnId: string; targetStatus: "SUCCESS" | "FAILED"; bankRrn?: string }) =>
+      bankingFetch(`/admin/transactions/${txnId}/manual-resolve`, {
+        method: "POST",
+        body: JSON.stringify({ targetStatus, bankRrn }),
+      }),
+    onSuccess: (res: any) => {
+      toast.success(res?.message || "Transaction resolved.");
+      qc.invalidateQueries({ queryKey: ["banking-admin-txns"] });
+      qc.invalidateQueries({ queryKey: ["banking-admin-overview"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
   const copyText = (val: string, label: string) => {
     navigator.clipboard.writeText(val);
     toast.success(`${label} copied`);
@@ -512,6 +526,16 @@ export default function AdminBankingPage() {
                             {m.agentName && (
                               <Badge className="bg-violet-500/15 text-violet-300 border-violet-500/30 text-[10px]">
                                 Agent: {m.agentName}
+                              </Badge>
+                            )}
+                            {m.permissions.aepsOutletId && (
+                              <Badge className="bg-emerald-500/15 text-emerald-300 border-emerald-500/30 text-[10px] font-mono">
+                                AEPS: {m.permissions.aepsOutletId}
+                              </Badge>
+                            )}
+                            {m.permissions.dmtOutletId && (
+                              <Badge className="bg-sky-500/15 text-sky-300 border-sky-500/30 text-[10px] font-mono">
+                                DMT: {m.permissions.dmtOutletId}
                               </Badge>
                             )}
                           </div>
@@ -719,8 +743,8 @@ export default function AdminBankingPage() {
                       { label: "Mobile & DTH Recharge", desc: "Prepaid, DTH, live plans & callbacks", val: rechargeEnabled, set: setRechargeEnabled },
                       { label: "BBPS Utility Bill Pay", desc: "Electricity, FASTag, Gas, Water, Loan EMI", val: bbpsEnabled, set: setBbpsEnabled },
                       { label: "Instant Bank Payout (AEPS Settlement)", desc: "IMPS / NEFT / RTGS bank settlements (min ₹300)", val: aepsPayoutEnabled, set: setAepsPayoutEnabled },
-                      { label: "DMT Money Transfer (Phase 2)", desc: "Pre-configure access ahead of Phase 2 launch", val: dmtEnabled, set: setDmtEnabled },
-                      { label: "AEPS Bank 5 Biometric (Phase 2)", desc: "Pre-configure access ahead of Phase 2 launch", val: aepsEnabled, set: setAepsEnabled },
+                      { label: "DMT Money Transfer", desc: "15-API Domestic Money Transfer (IMPS / NEFT / RTGS)", val: dmtEnabled, set: setDmtEnabled },
+                      { label: "AEPS Bank 5 Biometric", desc: "10-API Aadhaar Banking (CW / BE / MS + Daily 2FA)", val: aepsEnabled, set: setAepsEnabled },
                     ].map((row) => (
                       <div key={row.label} className="flex items-center justify-between gap-3 py-1">
                         <div>
@@ -961,15 +985,48 @@ export default function AdminBankingPage() {
                       </TableCell>
                       <TableCell className="text-right">
                         {t.status === "PENDING" ? (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 text-xs"
-                            disabled={reconcileMutation.isPending}
-                            onClick={() => reconcileMutation.mutate(t.txnId)}
-                          >
-                            <RefreshCw className="w-3 h-3 mr-1" /> Reconcile
-                          </Button>
+                          t.serviceType === "dmt" || t.serviceType === "aeps" ? (
+                            isSuperAdmin ? (
+                              <div className="flex justify-end gap-1">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 text-xs text-emerald-400"
+                                  disabled={manualResolveMutation.isPending}
+                                  onClick={() => {
+                                    const rrn = window.prompt("Enter verified Bank RRN / UTR (optional):") ?? undefined;
+                                    manualResolveMutation.mutate({ txnId: t.txnId, targetStatus: "SUCCESS", bankRrn: rrn });
+                                  }}
+                                >
+                                  Success
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 text-xs text-rose-400"
+                                  disabled={manualResolveMutation.isPending}
+                                  onClick={() => {
+                                    if (!window.confirm(`Mark ${t.txnId} FAILED and refund merchant if debited?`)) return;
+                                    manualResolveMutation.mutate({ txnId: t.txnId, targetStatus: "FAILED" });
+                                  }}
+                                >
+                                  Fail/Refund
+                                </Button>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">Super Admin review</span>
+                            )
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs"
+                              disabled={reconcileMutation.isPending}
+                              onClick={() => reconcileMutation.mutate(t.txnId)}
+                            >
+                              <RefreshCw className="w-3 h-3 mr-1" /> Reconcile
+                            </Button>
+                          )
                         ) : (
                           <span className="text-xs text-muted-foreground">Final</span>
                         )}

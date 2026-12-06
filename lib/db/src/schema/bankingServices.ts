@@ -65,6 +65,9 @@ export const bankingMerchantPermissionsTable = pgTable(
     aepsOutletId: text("aeps_outlet_id"),
     dmtOutletId: text("dmt_outlet_id"),
     ekycStatus: text("ekyc_status").notNull().default("not_started"), // not_started | pending | verified | rejected
+    aepsEkycStatus: text("aeps_ekyc_status").notNull().default("not_started"), // not_started | pending | verified
+    dmtEkycStatus: text("dmt_ekyc_status").notNull().default("not_started"), // not_started | pending | verified
+    aepsLastTfaAt: timestamp("aeps_last_tfa_at", { withTimezone: true }),
     notes: text("notes"),
     grantedBy: integer("granted_by"),
     grantedAt: timestamp("granted_at", { withTimezone: true }),
