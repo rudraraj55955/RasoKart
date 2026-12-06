@@ -655,6 +655,7 @@ export async function reserveAepsCashWithdrawalTxn(input: {
   agentId?: number | null;
   environment: "sandbox" | "live";
   amountInr: number;
+  chargeInr: number;
   commissionInr: number;
   agentCommissionInr: number;
   recipientIdentifier: string;
@@ -693,6 +694,12 @@ export async function reserveAepsCashWithdrawalTxn(input: {
     }
 
     if (input.environment === "live") {
+      // Acquire shared merchant_wallets FOR UPDATE lock to serialize daily-limit checks across concurrent requests
+      await tx.insert(merchantWalletsTable).values({ merchantId: input.merchantId }).onConflictDoNothing();
+      await tx.execute(
+        sql`SELECT id FROM merchant_wallets WHERE merchant_id = ${input.merchantId} FOR UPDATE`,
+      );
+
       const startOfDay = new Date();
       startOfDay.setHours(0, 0, 0, 0);
       const dailyRows = await tx.execute(
@@ -724,7 +731,7 @@ export async function reserveAepsCashWithdrawalTxn(input: {
         subType: "cw",
         environment: input.environment,
         amountInr: fmt2(input.amountInr),
-        chargeInr: "0.00",
+        chargeInr: fmt2(input.chargeInr),
         commissionInr: fmt2(input.commissionInr),
         agentCommissionInr: fmt2(input.agentCommissionInr),
         netDebitInr: "0.00",
@@ -762,7 +769,7 @@ export async function settleAepsCashWithdrawalStatus(input: {
   return db.transaction(async (tx) => {
     const lockedRows = await tx.execute(
       sql`SELECT id, txn_id, merchant_id, agent_id, environment, operator_name, status,
-                 amount_inr, commission_inr, agent_commission_inr, commission_credited
+                 amount_inr, charge_inr, commission_inr, agent_commission_inr, commission_credited
           FROM banking_transactions
           WHERE txn_id = ${input.txnId} AND service_type = 'aeps' AND sub_type = 'cw'
           FOR UPDATE`,
@@ -777,6 +784,7 @@ export async function settleAepsCashWithdrawalStatus(input: {
           operator_name: string;
           status: string;
           amount_inr: string;
+          charge_inr: string;
           commission_inr: string;
           agent_commission_inr: string;
           commission_credited: boolean;
@@ -812,8 +820,9 @@ export async function settleAepsCashWithdrawalStatus(input: {
     let creditedNow = false;
     if (row.environment === "live" && !row.commission_credited) {
       const principal = num(row.amount_inr);
+      const surcharge = num(row.charge_inr);
       const commission = num(row.commission_inr);
-      const totalCredit = round2(principal + commission);
+      const totalCredit = Math.max(0, round2(principal + commission - surcharge));
       const agentCommission = num(row.agent_commission_inr);
 
       await tx.insert(merchantWalletsTable).values({ merchantId: row.merchant_id }).onConflictDoNothing();
@@ -830,6 +839,7 @@ export async function settleAepsCashWithdrawalStatus(input: {
         .set({
           availableBalance: fmt2(availAfter),
           totalCollection: sql`total_collection + ${fmt2(principal)}::numeric`,
+          totalCharges: sql`total_charges + ${fmt2(surcharge)}::numeric`,
         })
         .where(eq(merchantWalletsTable.merchantId, row.merchant_id));
 
@@ -849,7 +859,7 @@ export async function settleAepsCashWithdrawalStatus(input: {
         pendingAfter: fmt2(pendingBefore),
         referenceType: "banking_transaction",
         referenceId: row.id,
-        description: `AEPS Cash Withdrawal settlement (₹${fmt2(principal)} + ₹${fmt2(commission)} comm) — ${row.txn_id}`,
+        description: `AEPS Cash Withdrawal settlement (₹${fmt2(principal)} + ₹${fmt2(commission)} comm - ₹${fmt2(surcharge)} fee) — ${row.txn_id}`,
       });
 
       if (row.agent_id && agentCommission > 0) {

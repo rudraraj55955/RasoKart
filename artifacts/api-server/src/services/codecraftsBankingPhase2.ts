@@ -50,7 +50,6 @@ const REQUIRED_BIO_KEYS: Array<keyof BiometricDeviceParams> = [
   "rdsVer",
   "sessionKey",
   "mi",
-  "errInfo",
   "errCode",
   "fCount",
   "fType",
@@ -109,7 +108,7 @@ export function validateBiometricParams(
       rdsVer: String(obj["rdsVer"]).trim(),
       sessionKey: String(obj["sessionKey"]).trim(),
       mi: String(obj["mi"]).trim(),
-      errInfo: String(obj["errInfo"]).trim(),
+      errInfo: String(obj["errInfo"] ?? "").trim() || "Success",
       errCode,
       fCount: String(obj["fCount"]).trim(),
       fType: String(obj["fType"]).trim(),
@@ -212,24 +211,33 @@ async function callJson<T>(
       };
     }
 
-    const okFlag = res.ok && parsed?.status !== false;
-    const explicitStatus = parsed?.data?.status;
-    // For APIs that return status:true + code:200 without data.status (e.g. onboard, bank list, do_transaction),
-    // treat okFlag===true as SUCCESS.
-    const normalized =
-      explicitStatus !== undefined
-        ? normalizeUpstreamStatus(explicitStatus, res.status, parsed?.status)
-        : okFlag
-          ? { status: "SUCCESS" as const, safeToRefund: false }
-          : normalizeUpstreamStatus(undefined, res.status, parsed?.status);
+    const isValidJsonObj = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) && !("rawText" in parsed);
+    const affirmativeOk = res.ok && isValidJsonObj && parsed.status === true;
+    const explicitFailureFlag = isValidJsonObj && parsed.status === false;
+    const explicitStatus = isValidJsonObj ? parsed?.data?.status : undefined;
+
+    // Require affirmative upstream confirmation (`status: true` in valid JSON) before settling as SUCCESS.
+    // Empty bodies, HTML/non-JSON responses, or `{}` on HTTP 200 remain indeterminate ERROR (safeToRefund: false).
+    let normalized: { status: "SUCCESS" | "PENDING" | "FAILED" | "REFUND" | "ERROR"; safeToRefund: boolean };
+    if (explicitStatus !== undefined) {
+      normalized = normalizeUpstreamStatus(explicitStatus, res.status, parsed?.status);
+    } else if (affirmativeOk) {
+      normalized = { status: "SUCCESS", safeToRefund: false };
+    } else if (explicitFailureFlag) {
+      normalized = normalizeUpstreamStatus(undefined, res.status, false);
+    } else {
+      normalized = { status: "ERROR", safeToRefund: false };
+    }
 
     return {
-      ok: okFlag,
+      ok: affirmativeOk,
       httpStatus: res.status,
       status: normalized.status,
       safeToRefund: normalized.safeToRefund,
-      message: parsed?.message || parsed?.data?.message || (res.ok ? "OK" : `HTTP ${res.status}`),
-      data: parsed?.data as T,
+      message:
+        (isValidJsonObj && (parsed?.message || parsed?.data?.message)) ||
+        (res.ok ? "Indeterminate upstream response" : `HTTP ${res.status}`),
+      data: isValidJsonObj ? (parsed?.data as T) : undefined,
       raw: parsed,
     };
   } catch (err: any) {
@@ -577,7 +585,7 @@ export async function dmtMerchantRegister(
       httpStatus: 200,
       status: "SUCCESS",
       message: "Sandbox DMT outlet registered",
-      data: { outlet_id: `62${input.mobile.slice(-4)}` },
+      data: { outlet_id: `SBXDMT${input.mobile.slice(-6)}` },
     };
   }
   return callJson(ctx, "POST", "/api/v1/dmt/merchant_register", {

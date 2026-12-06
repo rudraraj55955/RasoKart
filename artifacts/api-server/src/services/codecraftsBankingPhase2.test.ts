@@ -51,6 +51,10 @@ describe("CodeCrafts Banking Phase 2 (AEPS Bank 5 + DMT 15 APIs)", () => {
     const valid = buildSandboxBiometricPayload(26.9124, 75.7873);
     assert.equal(validateBiometricParams(valid, { requireCoords: true }).ok, true);
 
+    // Scanners often return errCode="0" with an empty errInfo=""
+    const emptyErrInfo = validateBiometricParams({ ...valid, errInfo: "" }, { requireCoords: true });
+    assert.equal(emptyErrInfo.ok, true);
+
     const badErr = { ...valid, errCode: "720", errInfo: "Device not ready" };
     const rErr = validateBiometricParams(badErr, { requireCoords: true });
     assert.equal(rErr.ok, false);

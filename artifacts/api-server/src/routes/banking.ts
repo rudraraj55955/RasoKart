@@ -45,6 +45,7 @@ import {
 import {
   reconcileSingleBankingTransaction,
   reserveMerchantWalletAndCreateBankingTxn,
+  settleAepsCashWithdrawalStatus,
   settleBankingTransactionStatus,
 } from "../services/bankingSettlement";
 import { logger } from "../lib/logger";
@@ -811,6 +812,68 @@ router.post("/admin/transactions/:txnId/reconcile", ...requireBankingOpsAdmin, a
   }
 });
 
+/**
+ * Super Admin authoritative manual resolution for PENDING DMT / AEPS Cash Withdrawal
+ * transactions (where CodeCrafts has no automated upstream status_check endpoint).
+ */
+router.post("/admin/transactions/:txnId/manual-resolve", requireSuperAdmin, async (req: Request, res: Response) => {
+  try {
+    const user = (req as any).user as { id: number; email?: string };
+    const txnId = String(req.params["txnId"] ?? "").trim();
+    const targetStatus = String(req.body?.targetStatus ?? "").trim().toUpperCase();
+    const bankRrn = typeof req.body?.bankRrn === "string" ? req.body.bankRrn.trim().slice(0, 64) : undefined;
+    const reason = String(req.body?.reason ?? "").trim().slice(0, 240);
+
+    if (targetStatus !== "SUCCESS" && targetStatus !== "FAILED") {
+      res.status(400).json({ error: "targetStatus must be SUCCESS or FAILED" });
+      return;
+    }
+
+    const [existing] = await db
+      .select()
+      .from(bankingTransactionsTable)
+      .where(eq(bankingTransactionsTable.txnId, txnId))
+      .limit(1);
+    if (!existing) {
+      res.status(404).json({ error: "Transaction not found" });
+      return;
+    }
+    if (existing.status !== "PENDING") {
+      res.status(409).json({ error: `Transaction is already finalized (${existing.status})` });
+      return;
+    }
+
+    const settled =
+      existing.serviceType === "aeps" && existing.subType === "cw"
+        ? await settleAepsCashWithdrawalStatus({
+            txnId: existing.txnId,
+            targetStatus,
+            providerRefId: bankRrn || undefined,
+            statusMessage: reason || `Super Admin manual resolution (${targetStatus})`,
+          })
+        : await settleBankingTransactionStatus({
+            txnId: existing.txnId,
+            targetStatus,
+            providerRefId: bankRrn || undefined,
+            statusMessage: reason || `Super Admin manual resolution (${targetStatus})`,
+          });
+
+    await db.insert(auditLogsTable).values({
+      adminId: user.id,
+      adminEmail: user.email || "superadmin",
+      action: "banking_txn_manual_resolved",
+      targetType: "banking_transaction",
+      targetId: existing.id,
+      details: JSON.stringify({ txnId, serviceType: existing.serviceType, targetStatus, bankRrn, reason }),
+    });
+
+    res.json({ ok: true, message: `Transaction marked ${settled?.status ?? targetStatus}`, transaction: settled });
+  } catch (err) {
+    logger.error({ err }, "banking_admin_manual_resolve_error");
+    res.status(500).json({ error: "Manual resolution failed" });
+  }
+});
+
 // ============================================================================
 // MERCHANT PORTAL ROUTES (strict top-down permission check + white-label safe)
 // ============================================================================
@@ -868,11 +931,31 @@ router.get("/merchant/access", async (req: Request, res: Response) => {
       singleTxnLimitInr: perm?.singleTxnLimitInr ?? "50000.00",
       usedTodayInr: fmt2(num((dailyRows.rows?.[0] as any)?.used_today)),
       outlets: {
-        aepsOutletId: perm?.aepsOutletId ?? null,
-        aepsEkycStatus: perm?.aepsEkycStatus ?? "not_started",
+        aepsOutletId:
+          perm?.aepsOutletId &&
+          ((cfg.environment === "live" && !perm.aepsOutletId.startsWith("SBX")) ||
+            (cfg.environment === "sandbox" && perm.aepsOutletId.startsWith("SBX")))
+            ? perm.aepsOutletId
+            : null,
+        aepsEkycStatus:
+          perm?.aepsOutletId &&
+          ((cfg.environment === "live" && !perm.aepsOutletId.startsWith("SBX")) ||
+            (cfg.environment === "sandbox" && perm.aepsOutletId.startsWith("SBX")))
+            ? perm.aepsEkycStatus
+            : "not_started",
         aepsLastTfaAt: perm?.aepsLastTfaAt ?? null,
-        dmtOutletId: perm?.dmtOutletId ?? null,
-        dmtEkycStatus: perm?.dmtEkycStatus ?? "not_started",
+        dmtOutletId:
+          perm?.dmtOutletId &&
+          ((cfg.environment === "live" && !perm.dmtOutletId.startsWith("SBX")) ||
+            (cfg.environment === "sandbox" && perm.dmtOutletId.startsWith("SBX")))
+            ? perm.dmtOutletId
+            : null,
+        dmtEkycStatus:
+          perm?.dmtOutletId &&
+          ((cfg.environment === "live" && !perm.dmtOutletId.startsWith("SBX")) ||
+            (cfg.environment === "sandbox" && perm.dmtOutletId.startsWith("SBX")))
+            ? perm.dmtEkycStatus
+            : "not_started",
       },
       slabs: slabs.map((s) => ({
         id: s.id,

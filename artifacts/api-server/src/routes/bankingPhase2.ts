@@ -112,6 +112,14 @@ function serializeMerchantTxn(t: BankingTransaction) {
   };
 }
 
+function effectiveOutletForEnv(outletId: string | null | undefined, env: "sandbox" | "live"): string | null {
+  if (!outletId) return null;
+  const isSbx = outletId.startsWith("SBX");
+  if (env === "live" && isSbx) return null;
+  if (env === "sandbox" && !isSbx) return null;
+  return outletId;
+}
+
 async function resolvePhase2MerchantAccess(req: Request, service: Extract<BankingServiceType, "aeps" | "dmt">) {
   const user = (req as any).user as { role?: string; merchantId?: number | null };
   if (user.role !== "merchant" || !user.merchantId) {
@@ -153,12 +161,15 @@ async function resolvePhase2MerchantAccess(req: Request, service: Extract<Bankin
     };
   }
 
+  const ctx = resolveCodeCraftsContext(cfg);
   return {
     ok: true as const,
     merchantId: user.merchantId,
     merchant,
     perm,
-    ctx: resolveCodeCraftsContext(cfg),
+    aepsOutletId: effectiveOutletForEnv(perm.aepsOutletId, ctx.environment),
+    dmtOutletId: effectiveOutletForEnv(perm.dmtOutletId, ctx.environment),
+    ctx,
     planName: activePlanRows[0]?.planName ?? null,
     dailyLimitInr: num(perm.dailyLimitInr) || 200_000,
     singleTxnLimitInr: num(perm.singleTxnLimitInr) || 50_000,
@@ -230,7 +241,8 @@ router.post("/merchant/aeps/onboard", async (req: Request, res: Response) => {
     }
 
     const outletId = String(upstream.data?.outletId ?? upstream.data?.outlet_id ?? "").trim();
-    if (outletId) {
+    const existingIsLive = Boolean(access.perm.aepsOutletId && !access.perm.aepsOutletId.startsWith("SBX"));
+    if (outletId && !(access.ctx.environment === "sandbox" && existingIsLive)) {
       await db
         .update(bankingMerchantPermissionsTable)
         .set({ aepsOutletId: outletId, aepsEkycStatus: "pending", ekycStatus: "pending" })
@@ -249,7 +261,7 @@ router.post("/merchant/aeps/do-ekyc", async (req: Request, res: Response) => {
   try {
     const access = await resolvePhase2MerchantAccess(req, "aeps");
     if (!access.ok) { res.status(access.statusCode).json({ error: access.error }); return; }
-    const outletId = access.perm.aepsOutletId;
+    const outletId = access.aepsOutletId;
     if (!outletId) { res.status(400).json({ error: "Complete AEPS Outlet Onboarding first." }); return; }
 
     const upstream = await aepsDoEkyc(access.ctx, outletId);
@@ -269,7 +281,7 @@ router.post("/merchant/aeps/bio-ekyc", async (req: Request, res: Response) => {
   try {
     const access = await resolvePhase2MerchantAccess(req, "aeps");
     if (!access.ok) { res.status(access.statusCode).json({ error: access.error }); return; }
-    const outletId = access.perm.aepsOutletId;
+    const outletId = access.aepsOutletId;
     if (!outletId) { res.status(400).json({ error: "Complete AEPS Outlet Onboarding first." }); return; }
 
     const bioRes = resolveBiometricForEnv(access.ctx.environment, req.body ?? {}, true);
@@ -312,7 +324,7 @@ router.post("/merchant/aeps/login-status", async (req: Request, res: Response) =
   try {
     const access = await resolvePhase2MerchantAccess(req, "aeps");
     if (!access.ok) { res.status(access.statusCode).json({ error: access.error }); return; }
-    const outletId = access.perm.aepsOutletId;
+    const outletId = access.aepsOutletId;
     if (!outletId) { res.status(400).json({ error: "Complete AEPS Outlet Onboarding first." }); return; }
 
     const upstream = await aepsLoginStatus(access.ctx, outletId);
@@ -338,7 +350,7 @@ router.post("/merchant/aeps/verify-tfa", async (req: Request, res: Response) => 
   try {
     const access = await resolvePhase2MerchantAccess(req, "aeps");
     if (!access.ok) { res.status(access.statusCode).json({ error: access.error }); return; }
-    const outletId = access.perm.aepsOutletId;
+    const outletId = access.aepsOutletId;
     if (!outletId) { res.status(400).json({ error: "Complete AEPS Outlet Onboarding first." }); return; }
 
     const aadhaar = String(req.body?.aadhaar ?? "").replace(/\D/g, "");
@@ -371,7 +383,7 @@ router.post("/merchant/aeps/balance-enquiry", async (req: Request, res: Response
   try {
     const access = await resolvePhase2MerchantAccess(req, "aeps");
     if (!access.ok) { res.status(access.statusCode).json({ error: access.error }); return; }
-    const outletId = access.perm.aepsOutletId;
+    const outletId = access.aepsOutletId;
     if (!outletId) { res.status(400).json({ error: "Complete AEPS Outlet Onboarding first." }); return; }
 
     const aadhaar = String(req.body?.aadhaar ?? "").replace(/\D/g, "");
@@ -424,7 +436,7 @@ router.post("/merchant/aeps/mini-statement", async (req: Request, res: Response)
   try {
     const access = await resolvePhase2MerchantAccess(req, "aeps");
     if (!access.ok) { res.status(access.statusCode).json({ error: access.error }); return; }
-    const outletId = access.perm.aepsOutletId;
+    const outletId = access.aepsOutletId;
     if (!outletId) { res.status(400).json({ error: "Complete AEPS Outlet Onboarding first." }); return; }
 
     const aadhaar = String(req.body?.aadhaar ?? "").replace(/\D/g, "");
@@ -479,7 +491,7 @@ router.post("/merchant/aeps/txn-otp", async (req: Request, res: Response) => {
   try {
     const access = await resolvePhase2MerchantAccess(req, "aeps");
     if (!access.ok) { res.status(access.statusCode).json({ error: access.error }); return; }
-    const outletId = access.perm.aepsOutletId;
+    const outletId = access.aepsOutletId;
     if (!outletId) { res.status(400).json({ error: "Complete AEPS Outlet Onboarding first." }); return; }
 
     const aadhaar = String(req.body?.aadhaar ?? "").replace(/\D/g, "");
@@ -517,7 +529,7 @@ router.post("/merchant/aeps/cash-withdrawal", async (req: Request, res: Response
   try {
     const access = await resolvePhase2MerchantAccess(req, "aeps");
     if (!access.ok) { res.status(access.statusCode).json({ error: access.error }); return; }
-    const outletId = access.perm.aepsOutletId;
+    const outletId = access.aepsOutletId;
     if (!outletId) { res.status(400).json({ error: "Complete AEPS Outlet Onboarding first." }); return; }
 
     const aadhaar = String(req.body?.aadhaar ?? "").replace(/\D/g, "");
@@ -558,6 +570,7 @@ router.post("/merchant/aeps/cash-withdrawal", async (req: Request, res: Response
       agentId: access.merchant.agentId,
       environment: access.ctx.environment,
       amountInr: charges.amountInr,
+      chargeInr: charges.chargeInr,
       commissionInr: charges.commissionInr,
       agentCommissionInr: charges.agentCommissionInr,
       recipientIdentifier: `${maskedAadhaar} (${mobile})`,
@@ -658,7 +671,8 @@ router.post("/merchant/dmt/merchant-register", async (req: Request, res: Respons
     }
 
     const outletId = upstream.data?.outlet_id != null ? String(upstream.data.outlet_id) : "";
-    if (outletId) {
+    const existingIsLive = Boolean(access.perm.dmtOutletId && !access.perm.dmtOutletId.startsWith("SBX"));
+    if (outletId && !(access.ctx.environment === "sandbox" && existingIsLive)) {
       await db
         .update(bankingMerchantPermissionsTable)
         .set({ dmtOutletId: outletId, dmtEkycStatus: "pending" })
@@ -677,7 +691,7 @@ router.post("/merchant/dmt/initiate-ekyc", async (req: Request, res: Response) =
   try {
     const access = await resolvePhase2MerchantAccess(req, "dmt");
     if (!access.ok) { res.status(access.statusCode).json({ error: access.error }); return; }
-    const outletId = access.perm.dmtOutletId;
+    const outletId = access.dmtOutletId;
     if (!outletId) { res.status(400).json({ error: "Complete DMT Merchant Registration first." }); return; }
 
     const upstream = await dmtInitiateEkyc(access.ctx, outletId);
@@ -705,7 +719,7 @@ router.post("/merchant/dmt/do-kyc", async (req: Request, res: Response) => {
   try {
     const access = await resolvePhase2MerchantAccess(req, "dmt");
     if (!access.ok) { res.status(access.statusCode).json({ error: access.error }); return; }
-    const outletId = access.perm.dmtOutletId;
+    const outletId = access.dmtOutletId;
     if (!outletId) { res.status(400).json({ error: "Complete DMT Merchant Registration first." }); return; }
 
     const referenceKey = String(req.body?.referenceKey ?? "").trim();
@@ -750,7 +764,7 @@ router.post("/merchant/dmt/login-remitter", async (req: Request, res: Response) 
   try {
     const access = await resolvePhase2MerchantAccess(req, "dmt");
     if (!access.ok) { res.status(access.statusCode).json({ error: access.error }); return; }
-    const outletId = access.perm.dmtOutletId;
+    const outletId = access.dmtOutletId;
     if (!outletId) { res.status(400).json({ error: "Complete DMT Merchant Registration & eKYC first." }); return; }
 
     const remitterMobile = String(req.body?.remitterMobile ?? "").replace(/\D/g, "");
@@ -773,7 +787,7 @@ router.post("/merchant/dmt/register-remitter", async (req: Request, res: Respons
   try {
     const access = await resolvePhase2MerchantAccess(req, "dmt");
     if (!access.ok) { res.status(access.statusCode).json({ error: access.error }); return; }
-    const outletId = access.perm.dmtOutletId;
+    const outletId = access.dmtOutletId;
     if (!outletId) { res.status(400).json({ error: "Complete DMT Merchant Registration first." }); return; }
 
     const remitterMobile = String(req.body?.remitterMobile ?? "").replace(/\D/g, "");
@@ -801,7 +815,7 @@ router.post("/merchant/dmt/verify-remitter-otp", async (req: Request, res: Respo
   try {
     const access = await resolvePhase2MerchantAccess(req, "dmt");
     if (!access.ok) { res.status(access.statusCode).json({ error: access.error }); return; }
-    const outletId = access.perm.dmtOutletId;
+    const outletId = access.dmtOutletId;
     if (!outletId) { res.status(400).json({ error: "Complete DMT Merchant Registration first." }); return; }
 
     const remitterMobile = String(req.body?.remitterMobile ?? "").replace(/\D/g, "");
@@ -829,7 +843,7 @@ router.post("/merchant/dmt/remitter-ekyc", async (req: Request, res: Response) =
   try {
     const access = await resolvePhase2MerchantAccess(req, "dmt");
     if (!access.ok) { res.status(access.statusCode).json({ error: access.error }); return; }
-    const outletId = access.perm.dmtOutletId;
+    const outletId = access.dmtOutletId;
     if (!outletId) { res.status(400).json({ error: "Complete DMT Merchant Registration first." }); return; }
 
     const remitterMobile = String(req.body?.remitterMobile ?? "").replace(/\D/g, "");
@@ -859,7 +873,7 @@ router.post("/merchant/dmt/add-beneficiary", async (req: Request, res: Response)
   try {
     const access = await resolvePhase2MerchantAccess(req, "dmt");
     if (!access.ok) { res.status(access.statusCode).json({ error: access.error }); return; }
-    const outletId = access.perm.dmtOutletId;
+    const outletId = access.dmtOutletId;
     if (!outletId) { res.status(400).json({ error: "Complete DMT Merchant Registration first." }); return; }
 
     const b = req.body ?? {};
@@ -898,7 +912,7 @@ router.post("/merchant/dmt/verify-beneficiary", async (req: Request, res: Respon
   try {
     const access = await resolvePhase2MerchantAccess(req, "dmt");
     if (!access.ok) { res.status(access.statusCode).json({ error: access.error }); return; }
-    const outletId = access.perm.dmtOutletId;
+    const outletId = access.dmtOutletId;
     if (!outletId) { res.status(400).json({ error: "Complete DMT Merchant Registration first." }); return; }
 
     const remitterMobile = String(req.body?.remitterMobile ?? "").replace(/\D/g, "");
@@ -929,7 +943,7 @@ router.post("/merchant/dmt/fetch-beneficiary", async (req: Request, res: Respons
   try {
     const access = await resolvePhase2MerchantAccess(req, "dmt");
     if (!access.ok) { res.status(access.statusCode).json({ error: access.error }); return; }
-    const outletId = access.perm.dmtOutletId;
+    const outletId = access.dmtOutletId;
     if (!outletId) { res.status(400).json({ error: "Complete DMT Merchant Registration first." }); return; }
 
     const beneficiaryMobile = String(req.body?.beneficiaryMobile ?? "").replace(/\D/g, "");
@@ -953,7 +967,7 @@ router.post("/merchant/dmt/delete-beneficiary-otp", async (req: Request, res: Re
   try {
     const access = await resolvePhase2MerchantAccess(req, "dmt");
     if (!access.ok) { res.status(access.statusCode).json({ error: access.error }); return; }
-    const outletId = access.perm.dmtOutletId;
+    const outletId = access.dmtOutletId;
     if (!outletId) { res.status(400).json({ error: "Complete DMT Merchant Registration first." }); return; }
 
     const remitterMobile = String(req.body?.remitterMobile ?? "").replace(/\D/g, "");
@@ -980,7 +994,7 @@ router.post("/merchant/dmt/delete-beneficiary", async (req: Request, res: Respon
   try {
     const access = await resolvePhase2MerchantAccess(req, "dmt");
     if (!access.ok) { res.status(access.statusCode).json({ error: access.error }); return; }
-    const outletId = access.perm.dmtOutletId;
+    const outletId = access.dmtOutletId;
     if (!outletId) { res.status(400).json({ error: "Complete DMT Merchant Registration first." }); return; }
 
     const remitterMobile = String(req.body?.remitterMobile ?? "").replace(/\D/g, "");
@@ -1011,7 +1025,7 @@ router.post("/merchant/dmt/initiate-transaction", async (req: Request, res: Resp
   try {
     const access = await resolvePhase2MerchantAccess(req, "dmt");
     if (!access.ok) { res.status(access.statusCode).json({ error: access.error }); return; }
-    const outletId = access.perm.dmtOutletId;
+    const outletId = access.dmtOutletId;
     if (!outletId) { res.status(400).json({ error: "Complete DMT Merchant Registration first." }); return; }
 
     const remitterMobile = String(req.body?.remitterMobile ?? "").replace(/\D/g, "");
@@ -1042,7 +1056,7 @@ router.post("/merchant/dmt/do-transaction", async (req: Request, res: Response) 
   try {
     const access = await resolvePhase2MerchantAccess(req, "dmt");
     if (!access.ok) { res.status(access.statusCode).json({ error: access.error }); return; }
-    const outletId = access.perm.dmtOutletId;
+    const outletId = access.dmtOutletId;
     if (!outletId) { res.status(400).json({ error: "Complete DMT Merchant Registration first." }); return; }
 
     const b = req.body ?? {};

@@ -323,6 +323,20 @@ export default function AdminBankingPage() {
     onError: (err: Error) => toast.error(err.message),
   });
 
+  const manualResolveMutation = useMutation({
+    mutationFn: ({ txnId, targetStatus, bankRrn }: { txnId: string; targetStatus: "SUCCESS" | "FAILED"; bankRrn?: string }) =>
+      bankingFetch(`/admin/transactions/${txnId}/manual-resolve`, {
+        method: "POST",
+        body: JSON.stringify({ targetStatus, bankRrn }),
+      }),
+    onSuccess: (res: any) => {
+      toast.success(res?.message || "Transaction resolved.");
+      qc.invalidateQueries({ queryKey: ["banking-admin-txns"] });
+      qc.invalidateQueries({ queryKey: ["banking-admin-overview"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
   const copyText = (val: string, label: string) => {
     navigator.clipboard.writeText(val);
     toast.success(`${label} copied`);
@@ -971,15 +985,48 @@ export default function AdminBankingPage() {
                       </TableCell>
                       <TableCell className="text-right">
                         {t.status === "PENDING" ? (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 text-xs"
-                            disabled={reconcileMutation.isPending}
-                            onClick={() => reconcileMutation.mutate(t.txnId)}
-                          >
-                            <RefreshCw className="w-3 h-3 mr-1" /> Reconcile
-                          </Button>
+                          t.serviceType === "dmt" || t.serviceType === "aeps" ? (
+                            isSuperAdmin ? (
+                              <div className="flex justify-end gap-1">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 text-xs text-emerald-400"
+                                  disabled={manualResolveMutation.isPending}
+                                  onClick={() => {
+                                    const rrn = window.prompt("Enter verified Bank RRN / UTR (optional):") ?? undefined;
+                                    manualResolveMutation.mutate({ txnId: t.txnId, targetStatus: "SUCCESS", bankRrn: rrn });
+                                  }}
+                                >
+                                  Success
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 text-xs text-rose-400"
+                                  disabled={manualResolveMutation.isPending}
+                                  onClick={() => {
+                                    if (!window.confirm(`Mark ${t.txnId} FAILED and refund merchant if debited?`)) return;
+                                    manualResolveMutation.mutate({ txnId: t.txnId, targetStatus: "FAILED" });
+                                  }}
+                                >
+                                  Fail/Refund
+                                </Button>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">Super Admin review</span>
+                            )
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs"
+                              disabled={reconcileMutation.isPending}
+                              onClick={() => reconcileMutation.mutate(t.txnId)}
+                            >
+                              <RefreshCw className="w-3 h-3 mr-1" /> Reconcile
+                            </Button>
+                          )
                         ) : (
                           <span className="text-xs text-muted-foreground">Final</span>
                         )}
