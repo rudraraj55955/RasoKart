@@ -464,7 +464,7 @@ export default function AdminBankingPage() {
           <TabsContent value="merchants" className="space-y-4 mt-4">
             <Card>
               <CardHeader className="pb-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                   <div>
                     <CardTitle className="text-base flex items-center gap-2">
                       <ShieldCheck className="w-4 h-4 text-emerald-400" />
@@ -474,11 +474,11 @@ export default function AdminBankingPage() {
                       All banking services are locked by default. Toggle individual services ON for specific merchants — only granted services appear in their portal.
                     </CardDescription>
                   </div>
-                  <div className="relative w-full sm:w-64">
+                  <div className="relative w-full md:w-64 shrink-0">
                     <Search className="w-4 h-4 absolute left-3 top-2.5 text-muted-foreground" />
                     <Input
                       placeholder="Search merchant or email..."
-                      className="pl-9"
+                      className="pl-9 w-full"
                       value={merchantSearch}
                       onChange={(e) => setMerchantSearch(e.target.value)}
                     />
