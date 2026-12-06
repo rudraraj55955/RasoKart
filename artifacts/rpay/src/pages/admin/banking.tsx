@@ -464,7 +464,7 @@ export default function AdminBankingPage() {
           <TabsContent value="merchants" className="space-y-4 mt-4">
             <Card>
               <CardHeader className="pb-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                   <div>
                     <CardTitle className="text-base flex items-center gap-2">
                       <ShieldCheck className="w-4 h-4 text-emerald-400" />
