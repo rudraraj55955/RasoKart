@@ -51,6 +51,9 @@ export interface BankingMerchantRow {
     aepsOutletId: string | null;
     dmtOutletId: string | null;
     ekycStatus: string;
+    aepsEkycStatus?: string;
+    dmtEkycStatus?: string;
+    aepsLastTfaAt?: string | null;
     notes: string;
     grantedAt: string | null;
   };
@@ -111,6 +114,13 @@ export interface BankingMerchantAccess {
   dailyLimitInr: string;
   singleTxnLimitInr: string;
   usedTodayInr: string;
+  outlets?: {
+    aepsOutletId: string | null;
+    aepsEkycStatus: string;
+    aepsLastTfaAt: string | null;
+    dmtOutletId: string | null;
+    dmtEkycStatus: string;
+  };
   slabs: Array<{
     id: number;
     serviceType: BankingServiceType;

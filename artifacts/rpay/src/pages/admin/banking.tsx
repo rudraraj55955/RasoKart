@@ -514,6 +514,16 @@ export default function AdminBankingPage() {
                                 Agent: {m.agentName}
                               </Badge>
                             )}
+                            {m.permissions.aepsOutletId && (
+                              <Badge className="bg-emerald-500/15 text-emerald-300 border-emerald-500/30 text-[10px] font-mono">
+                                AEPS: {m.permissions.aepsOutletId}
+                              </Badge>
+                            )}
+                            {m.permissions.dmtOutletId && (
+                              <Badge className="bg-sky-500/15 text-sky-300 border-sky-500/30 text-[10px] font-mono">
+                                DMT: {m.permissions.dmtOutletId}
+                              </Badge>
+                            )}
                           </div>
                         </TableCell>
                         <TableCell className="font-mono text-xs">{formatInrBanking(m.walletBalance)}</TableCell>
@@ -719,8 +729,8 @@ export default function AdminBankingPage() {
                       { label: "Mobile & DTH Recharge", desc: "Prepaid, DTH, live plans & callbacks", val: rechargeEnabled, set: setRechargeEnabled },
                       { label: "BBPS Utility Bill Pay", desc: "Electricity, FASTag, Gas, Water, Loan EMI", val: bbpsEnabled, set: setBbpsEnabled },
                       { label: "Instant Bank Payout (AEPS Settlement)", desc: "IMPS / NEFT / RTGS bank settlements (min ₹300)", val: aepsPayoutEnabled, set: setAepsPayoutEnabled },
-                      { label: "DMT Money Transfer (Phase 2)", desc: "Pre-configure access ahead of Phase 2 launch", val: dmtEnabled, set: setDmtEnabled },
-                      { label: "AEPS Bank 5 Biometric (Phase 2)", desc: "Pre-configure access ahead of Phase 2 launch", val: aepsEnabled, set: setAepsEnabled },
+                      { label: "DMT Money Transfer", desc: "15-API Domestic Money Transfer (IMPS / NEFT / RTGS)", val: dmtEnabled, set: setDmtEnabled },
+                      { label: "AEPS Bank 5 Biometric", desc: "10-API Aadhaar Banking (CW / BE / MS + Daily 2FA)", val: aepsEnabled, set: setAepsEnabled },
                     ].map((row) => (
                       <div key={row.label} className="flex items-center justify-between gap-3 py-1">
                         <div>

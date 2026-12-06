@@ -417,6 +417,9 @@ router.get("/admin/merchants", requireSuperAdmin, async (req: Request, res: Resp
         aepsOutletId: bankingMerchantPermissionsTable.aepsOutletId,
         dmtOutletId: bankingMerchantPermissionsTable.dmtOutletId,
         ekycStatus: bankingMerchantPermissionsTable.ekycStatus,
+        aepsEkycStatus: bankingMerchantPermissionsTable.aepsEkycStatus,
+        dmtEkycStatus: bankingMerchantPermissionsTable.dmtEkycStatus,
+        aepsLastTfaAt: bankingMerchantPermissionsTable.aepsLastTfaAt,
         notes: bankingMerchantPermissionsTable.notes,
         grantedAt: bankingMerchantPermissionsTable.grantedAt,
       })
@@ -459,6 +462,9 @@ router.get("/admin/merchants", requireSuperAdmin, async (req: Request, res: Resp
           aepsOutletId: r.aepsOutletId ?? null,
           dmtOutletId: r.dmtOutletId ?? null,
           ekycStatus: r.ekycStatus ?? "not_started",
+          aepsEkycStatus: r.aepsEkycStatus ?? "not_started",
+          dmtEkycStatus: r.dmtEkycStatus ?? "not_started",
+          aepsLastTfaAt: r.aepsLastTfaAt ?? null,
           notes: r.notes ?? "",
           grantedAt: r.grantedAt ?? null,
         },
@@ -861,6 +867,13 @@ router.get("/merchant/access", async (req: Request, res: Response) => {
       dailyLimitInr: perm?.dailyLimitInr ?? "200000.00",
       singleTxnLimitInr: perm?.singleTxnLimitInr ?? "50000.00",
       usedTodayInr: fmt2(num((dailyRows.rows?.[0] as any)?.used_today)),
+      outlets: {
+        aepsOutletId: perm?.aepsOutletId ?? null,
+        aepsEkycStatus: perm?.aepsEkycStatus ?? "not_started",
+        aepsLastTfaAt: perm?.aepsLastTfaAt ?? null,
+        dmtOutletId: perm?.dmtOutletId ?? null,
+        dmtEkycStatus: perm?.dmtEkycStatus ?? "not_started",
+      },
       slabs: slabs.map((s) => ({
         id: s.id,
         serviceType: s.serviceType,

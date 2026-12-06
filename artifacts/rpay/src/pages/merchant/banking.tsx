@@ -14,11 +14,13 @@ import {
   CheckCircle2,
   Printer,
   Clock,
-  ShieldCheck,
   Search,
   Send,
   Zap,
+  Fingerprint,
 } from "lucide-react";
+import { MerchantAepsPanel } from "@/components/banking/merchant-aeps-panel";
+import { MerchantDmtPanel } from "@/components/banking/merchant-dmt-panel";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -139,6 +141,8 @@ export default function MerchantBankingPage() {
     if (access.services.recharge) setActiveTab("recharge");
     else if (access.services.bbps) setActiveTab("bbps");
     else if (access.services.aepsPayout) setActiveTab("payout");
+    else if (access.services.aeps) setActiveTab("aeps");
+    else if (access.services.dmt) setActiveTab("dmt");
     else setActiveTab("history");
   }, [access, activeTab]);
 
@@ -429,9 +433,14 @@ export default function MerchantBankingPage() {
               <Landmark className="w-4 h-4" /> Instant Payout
             </TabsTrigger>
           )}
-          {(access.services.dmt || access.services.aeps) && (
-            <TabsTrigger value="banking_phase2" className="gap-1.5">
-              <ShieldCheck className="w-4 h-4" /> AEPS &amp; DMT
+          {access.services.aeps && (
+            <TabsTrigger value="aeps" className="gap-1.5">
+              <Fingerprint className="w-4 h-4" /> AEPS Banking
+            </TabsTrigger>
+          )}
+          {access.services.dmt && (
+            <TabsTrigger value="dmt" className="gap-1.5">
+              <Send className="w-4 h-4" /> Money Transfer (DMT)
             </TabsTrigger>
           )}
           <TabsTrigger value="history" className="gap-1.5">
@@ -866,28 +875,17 @@ export default function MerchantBankingPage() {
           </TabsContent>
         )}
 
-        {/* TAB: AEPS & DMT PHASE 2 ACCESS NOTICE */}
-        {(access.services.dmt || access.services.aeps) && (
-          <TabsContent value="banking_phase2" className="mt-4">
-            <Card className="border-emerald-500/30 bg-emerald-500/5 max-w-2xl">
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2 text-emerald-400">
-                  <ShieldCheck className="w-5 h-5" /> Super Admin Permission Granted
-                </CardTitle>
-                <CardDescription>
-                  Your account is pre-authorized for{" "}
-                  {[access.services.aeps && "AEPS Biometric Banking", access.services.dmt && "Domestic Money Transfer (DMT)"]
-                    .filter(Boolean)
-                    .join(" & ")}
-                  .
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="text-sm text-muted-foreground space-y-2">
-                <p>
-                  Outlet eKYC, Daily 2FA Fingerprint Authentication (Mantra / Morpho / Startek RD Service), and DMT Remitter/Beneficiary terminal will unlock automatically here as soon as Phase 2 rolls out.
-                </p>
-              </CardContent>
-            </Card>
+        {/* TAB: AEPS BANK 5 BIOMETRIC */}
+        {access.services.aeps && (
+          <TabsContent value="aeps" className="mt-4">
+            <MerchantAepsPanel access={access} onReceipt={(txn) => setReceiptTxn(txn)} />
+          </TabsContent>
+        )}
+
+        {/* TAB: DMT MONEY TRANSFER */}
+        {access.services.dmt && (
+          <TabsContent value="dmt" className="mt-4">
+            <MerchantDmtPanel access={access} onReceipt={(txn) => setReceiptTxn(txn)} />
           </TabsContent>
         )}
 

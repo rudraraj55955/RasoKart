@@ -591,3 +591,308 @@ export function startBankingReconcilerScheduler(): void {
   }, 120_000);
   reconcilerTimer.unref?.();
 }
+
+/**
+ * Records an AEPS Balance Enquiry (be) or Mini Statement (ms) audit row (no wallet mutation).
+ */
+export async function recordAepsEnquiryTransaction(input: {
+  txnId: string;
+  merchantId: number;
+  agentId?: number | null;
+  subType: "be" | "ms";
+  environment: "sandbox" | "live";
+  recipientIdentifier: string;
+  operatorName: string;
+  operatorCode: string;
+  status: "SUCCESS" | "FAILED";
+  providerRefId?: string | null;
+  statusMessage?: string | null;
+  requestMetaJson: Record<string, unknown>;
+  providerResponseJson?: unknown;
+}): Promise<BankingTransaction> {
+  const [created] = await db
+    .insert(bankingTransactionsTable)
+    .values({
+      txnId: input.txnId,
+      merchantId: input.merchantId,
+      agentId: input.agentId ?? null,
+      serviceType: "aeps",
+      subType: input.subType,
+      environment: input.environment,
+      amountInr: "0.00",
+      chargeInr: "0.00",
+      commissionInr: "0.00",
+      agentCommissionInr: "0.00",
+      netDebitInr: "0.00",
+      recipientIdentifier: input.recipientIdentifier,
+      operatorName: input.operatorName,
+      operatorCode: input.operatorCode,
+      providerRefId: input.providerRefId ?? null,
+      status: input.status,
+      statusMessage: input.statusMessage ?? null,
+      requestMetaJson: input.requestMetaJson,
+      providerResponseJson: input.providerResponseJson ?? null,
+      walletDebited: false,
+      walletRefunded: false,
+      commissionCredited: false,
+      reconciledAt: new Date(),
+    })
+    .returning();
+  return created;
+}
+
+/**
+ * Idempotently records an AEPS Cash Withdrawal (cw) PENDING row BEFORE calling upstream.
+ * Unlike Recharge/BBPS/DMT, AEPS Cash Withdrawal is a CREDIT-ON-SUCCESS flow:
+ * - No upfront wallet debit.
+ * - Enforces singleTxnLimitInr & dailyLimitInr (in live mode).
+ * - Deduplicates safely on (merchantId, idempotencyKey).
+ */
+export async function reserveAepsCashWithdrawalTxn(input: {
+  txnId: string;
+  idempotencyKey?: string | null;
+  merchantId: number;
+  agentId?: number | null;
+  environment: "sandbox" | "live";
+  amountInr: number;
+  commissionInr: number;
+  agentCommissionInr: number;
+  recipientIdentifier: string;
+  operatorName: string;
+  operatorCode: string;
+  requestMetaJson: Record<string, unknown>;
+  dailyLimitInr: number;
+  singleTxnLimitInr: number;
+}): Promise<
+  | { ok: true; txn: BankingTransaction; deduplicated: boolean }
+  | { ok: false; statusCode: number; error: string }
+> {
+  if (input.amountInr > input.singleTxnLimitInr) {
+    return {
+      ok: false,
+      statusCode: 400,
+      error: `Withdrawal amount ₹${fmt2(input.amountInr)} exceeds your single transaction limit of ₹${fmt2(input.singleTxnLimitInr)}.`,
+    };
+  }
+
+  return db.transaction(async (tx) => {
+    if (input.idempotencyKey) {
+      const [existing] = await tx
+        .select()
+        .from(bankingTransactionsTable)
+        .where(
+          and(
+            eq(bankingTransactionsTable.merchantId, input.merchantId),
+            eq(bankingTransactionsTable.idempotencyKey, input.idempotencyKey),
+          ),
+        )
+        .limit(1);
+      if (existing) {
+        return { ok: true as const, txn: existing, deduplicated: true };
+      }
+    }
+
+    if (input.environment === "live") {
+      const startOfDay = new Date();
+      startOfDay.setHours(0, 0, 0, 0);
+      const dailyRows = await tx.execute(
+        sql`SELECT COALESCE(SUM(amount_inr), 0) AS total_today
+            FROM banking_transactions
+            WHERE merchant_id = ${input.merchantId}
+              AND environment = 'live'
+              AND status IN ('PENDING', 'SUCCESS')
+              AND created_at >= ${startOfDay}`,
+      );
+      const usedToday = num((dailyRows.rows?.[0] as any)?.total_today);
+      if (round2(usedToday + input.amountInr) > input.dailyLimitInr) {
+        return {
+          ok: false as const,
+          statusCode: 400,
+          error: `Daily limit of ₹${fmt2(input.dailyLimitInr)} exceeded (used today: ₹${fmt2(usedToday)}).`,
+        };
+      }
+    }
+
+    const [created] = await tx
+      .insert(bankingTransactionsTable)
+      .values({
+        txnId: input.txnId,
+        idempotencyKey: input.idempotencyKey ?? null,
+        merchantId: input.merchantId,
+        agentId: input.agentId ?? null,
+        serviceType: "aeps",
+        subType: "cw",
+        environment: input.environment,
+        amountInr: fmt2(input.amountInr),
+        chargeInr: "0.00",
+        commissionInr: fmt2(input.commissionInr),
+        agentCommissionInr: fmt2(input.agentCommissionInr),
+        netDebitInr: "0.00",
+        recipientIdentifier: input.recipientIdentifier,
+        operatorName: input.operatorName,
+        operatorCode: input.operatorCode,
+        status: "PENDING",
+        statusMessage: input.environment === "sandbox" ? "Sandbox AEPS CW initiated" : "AEPS CW initiated",
+        requestMetaJson: input.requestMetaJson,
+        walletDebited: false,
+        walletRefunded: false,
+        commissionCredited: false,
+      })
+      .returning();
+
+    return { ok: true as const, txn: created, deduplicated: false };
+  });
+}
+
+/**
+ * Atomically settles an AEPS Cash Withdrawal:
+ * - LIVE SUCCESS: credits principal (amountInr) + merchant commission (commissionInr)
+ *   into merchant_wallets.available_balance (mirrors merchants.balance + wallet_ledger)
+ *   AND credits agentCommissionInr into agents.wallet_balance + agent_commission_ledger.
+ * - SANDBOX: marks SUCCESS/FAILED cleanly with ZERO real wallet mutation.
+ * - Strictly idempotent under FOR UPDATE locks.
+ */
+export async function settleAepsCashWithdrawalStatus(input: {
+  txnId: string;
+  targetStatus: "SUCCESS" | "PENDING" | "FAILED";
+  providerRefId?: string | null;
+  statusMessage?: string | null;
+  providerResponseJson?: unknown;
+}): Promise<BankingTransaction | null> {
+  return db.transaction(async (tx) => {
+    const lockedRows = await tx.execute(
+      sql`SELECT id, txn_id, merchant_id, agent_id, environment, operator_name, status,
+                 amount_inr, commission_inr, agent_commission_inr, commission_credited
+          FROM banking_transactions
+          WHERE txn_id = ${input.txnId} AND service_type = 'aeps' AND sub_type = 'cw'
+          FOR UPDATE`,
+    );
+    const row = (lockedRows.rows?.[0] ?? null) as
+      | {
+          id: number;
+          txn_id: string;
+          merchant_id: number;
+          agent_id: number | null;
+          environment: string;
+          operator_name: string;
+          status: string;
+          amount_inr: string;
+          commission_inr: string;
+          agent_commission_inr: string;
+          commission_credited: boolean;
+        }
+      | null;
+    if (!row) return null;
+
+    if (row.status === "SUCCESS" || row.status === "FAILED" || row.status === "REFUNDED") {
+      const [existing] = await tx
+        .select()
+        .from(bankingTransactionsTable)
+        .where(eq(bankingTransactionsTable.id, row.id))
+        .limit(1);
+      return existing ?? null;
+    }
+
+    if (input.targetStatus !== "SUCCESS") {
+      const [updated] = await tx
+        .update(bankingTransactionsTable)
+        .set({
+          status: input.targetStatus,
+          providerRefId: input.providerRefId ?? undefined,
+          statusMessage: input.statusMessage ?? (input.targetStatus === "FAILED" ? "AEPS Cash Withdrawal failed" : "Pending"),
+          ...(input.providerResponseJson !== undefined ? { providerResponseJson: input.providerResponseJson } : {}),
+          ...(input.targetStatus === "FAILED" ? { reconciledAt: new Date() } : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(bankingTransactionsTable.id, row.id))
+        .returning();
+      return updated ?? null;
+    }
+
+    let creditedNow = false;
+    if (row.environment === "live" && !row.commission_credited) {
+      const principal = num(row.amount_inr);
+      const commission = num(row.commission_inr);
+      const totalCredit = round2(principal + commission);
+      const agentCommission = num(row.agent_commission_inr);
+
+      await tx.insert(merchantWalletsTable).values({ merchantId: row.merchant_id }).onConflictDoNothing();
+      const walletRows = await tx.execute(
+        sql`SELECT available_balance, pending_balance FROM merchant_wallets WHERE merchant_id = ${row.merchant_id} FOR UPDATE`,
+      );
+      const w = (walletRows.rows?.[0] ?? null) as { available_balance: string; pending_balance: string } | null;
+      const availBefore = num(w?.available_balance);
+      const pendingBefore = num(w?.pending_balance);
+      const availAfter = round2(availBefore + totalCredit);
+
+      await tx
+        .update(merchantWalletsTable)
+        .set({
+          availableBalance: fmt2(availAfter),
+          totalCollection: sql`total_collection + ${fmt2(principal)}::numeric`,
+        })
+        .where(eq(merchantWalletsTable.merchantId, row.merchant_id));
+
+      await tx
+        .update(merchantsTable)
+        .set({ balance: fmt2(availAfter) })
+        .where(eq(merchantsTable.id, row.merchant_id));
+
+      await tx.insert(walletLedgerTable).values({
+        merchantId: row.merchant_id,
+        txnType: "aeps_cw_credit",
+        bucket: "available",
+        amount: fmt2(totalCredit),
+        availableBefore: fmt2(availBefore),
+        availableAfter: fmt2(availAfter),
+        pendingBefore: fmt2(pendingBefore),
+        pendingAfter: fmt2(pendingBefore),
+        referenceType: "banking_transaction",
+        referenceId: row.id,
+        description: `AEPS Cash Withdrawal settlement (₹${fmt2(principal)} + ₹${fmt2(commission)} comm) — ${row.txn_id}`,
+      });
+
+      if (row.agent_id && agentCommission > 0) {
+        const agentRows = await tx.execute(
+          sql`SELECT id, wallet_balance FROM agents WHERE id = ${row.agent_id} FOR UPDATE`,
+        );
+        const ag = (agentRows.rows?.[0] ?? null) as { id: number; wallet_balance: string } | null;
+        if (ag) {
+          const agBefore = num(ag.wallet_balance);
+          const agAfter = round2(agBefore + agentCommission);
+          await tx
+            .update(agentsTable)
+            .set({
+              walletBalance: fmt2(agAfter),
+              totalCommissionEarned: sql`total_commission_earned + ${fmt2(agentCommission)}::numeric`,
+            })
+            .where(eq(agentsTable.id, ag.id));
+          await tx.insert(agentCommissionLedgerTable).values({
+            agentId: ag.id,
+            type: "earned",
+            amount: fmt2(agentCommission),
+            balanceBefore: fmt2(agBefore),
+            balanceAfter: fmt2(agAfter),
+            description: `AEPS CW distribution share — ${row.txn_id}`,
+            referenceId: row.txn_id,
+          });
+        }
+      }
+      creditedNow = true;
+    }
+
+    const [updated] = await tx
+      .update(bankingTransactionsTable)
+      .set({
+        status: "SUCCESS",
+        providerRefId: input.providerRefId ?? undefined,
+        statusMessage: input.statusMessage ?? "Cash Withdrawal successful",
+        ...(input.providerResponseJson !== undefined ? { providerResponseJson: input.providerResponseJson } : {}),
+        commissionCredited: row.commission_credited || creditedNow,
+        reconciledAt: new Date(),
+      })
+      .where(eq(bankingTransactionsTable.id, row.id))
+      .returning();
+    return updated ?? null;
+  });
+}
