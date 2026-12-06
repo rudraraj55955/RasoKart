@@ -5,10 +5,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { UserRole, useGetMyPlanUsage, useGetCallbackSecret, useGetSecurityComplianceSummary, useListMerchantReportSchedules, useListNotifications, useGetMe, ListNotificationsIsRead, useGetReportDeliveryHealth, useGetReportSchedule, useGetGithubSyncStatus, useGetGithubSyncDivergence } from "@workspace/api-client-react";
 import { useMerchantReadiness } from "@/hooks/use-merchant-readiness";
 
-import { SidebarProvider, Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarHeader, SidebarFooter, useSidebar } from "@/components/ui/sidebar";
+import { SidebarProvider, Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarHeader, SidebarFooter, useSidebar } from "@/components/ui/sidebar";
 import { format } from "date-fns";
 import { Link, useLocation } from "wouter";
-import { LogOut, LayoutDashboard, Store, ArrowRightLeft, Landmark, FileText, Webhook, KeyRound, Users, Package, Plug, BookOpen, QrCode, Building2, CreditCard, ArrowDownLeft, Activity, Shield, UserCog, Sliders, Eye, LayoutGrid, Lock, Receipt, BookMarked, Zap, GitMerge, Link2, Paintbrush, Settings, ShieldAlert, ShieldCheck, X, Download, ShieldOff, Layers, ToggleLeft, BadgeCheck, BarChart3, Wallet, Headphones, Code2, CheckCircle2, TrendingUp, User, MessageSquare, Mail, ChevronDown, ChevronUp, Trash2, Menu, Megaphone, GitCommit, UserCheck, Coins } from "lucide-react";
+import { LogOut, LayoutDashboard, Store, ArrowRightLeft, Landmark, FileText, Webhook, KeyRound, Users, Package, Plug, BookOpen, QrCode, Building2, CreditCard, ArrowDownLeft, Activity, Shield, UserCog, Sliders, Eye, LayoutGrid, Lock, Receipt, BookMarked, Zap, GitMerge, Link2, Paintbrush, Settings, ShieldAlert, ShieldCheck, X, Download, ShieldOff, Layers, ToggleLeft, BadgeCheck, BarChart3, Wallet, Headphones, Code2, CheckCircle2, TrendingUp, User, MessageSquare, Mail, ChevronDown, ChevronUp, ChevronRight, Search, Trash2, Menu, Megaphone, GitCommit, UserCheck, Coins } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -339,6 +339,8 @@ function MerchantSidebar() {
   const navGroups = [
     {
       group: "Overview",
+      icon: LayoutDashboard,
+      direct: true,
       items: [
         { title: "Dashboard", icon: LayoutDashboard, href: "/merchant/dashboard", locked: false, lockReason: null, badge: null },
         { title: "Profile", icon: User, href: "/merchant/profile", locked: false, lockReason: null, badge: null },
@@ -347,13 +349,17 @@ function MerchantSidebar() {
     },
     {
       group: "Plans & Pricing",
+      icon: CreditCard,
+      direct: false,
       items: [
         { title: "My Plan", icon: CreditCard, href: "/merchant/plan", locked: false, lockReason: null, badge: null },
         { title: "Plans & Pricing", icon: Package, href: "/merchant/products", locked: false, lockReason: null },
       ],
     },
     {
-      group: "Payments",
+      group: "Payments & Banking",
+      icon: Wallet,
+      direct: false,
       items: [
         { title: "Deposits", icon: ArrowDownLeft, href: "/merchant/deposits", locked: false, lockReason: null },
         { title: "Crypto Payments", icon: Coins, href: "/merchant/crypto", locked: false, lockReason: null },
@@ -369,6 +375,8 @@ function MerchantSidebar() {
     },
     {
       group: "Products",
+      icon: QrCode,
+      direct: false,
       items: [
         { title: "Virtual Accounts", icon: Building2, href: "/merchant/virtual-accounts", locked: false, lockReason: null },
         { title: "Dynamic QR", icon: QrCode, href: "/merchant/qr-codes", locked: false, lockReason: null },
@@ -377,6 +385,8 @@ function MerchantSidebar() {
     },
     {
       group: "Payment Providers",
+      icon: Plug,
+      direct: false,
       items: [
         { title: "Connect", icon: Plug, href: "/merchant/connect", locked: false, lockReason: null },
         { title: "RasoKart Services", icon: Layers, href: "/merchant/rasokart-services", locked: false, lockReason: null },
@@ -384,6 +394,8 @@ function MerchantSidebar() {
     },
     {
       group: "Developer & API",
+      icon: Code2,
+      direct: false,
       items: [
         {
           title: "API Keys", icon: KeyRound, href: "/merchant/api-keys",
@@ -403,80 +415,155 @@ function MerchantSidebar() {
     },
     {
       group: "Support",
+      icon: Headphones,
+      direct: true,
       items: [
         { title: "Support", icon: Headphones, href: "/merchant/support", locked: false, lockReason: null },
       ],
     },
   ];
 
+  const activeMerchantGroup = navGroups.find(
+    (g) => !g.direct && g.items.some((item) => location === item.href)
+  )?.group ?? null;
+
+  const [openMerchantGroup, setOpenMerchantGroup] = useState<string | null>(activeMerchantGroup);
+
+  useEffect(() => {
+    if (activeMerchantGroup) {
+      setOpenMerchantGroup(activeMerchantGroup);
+    }
+  }, [activeMerchantGroup]);
+
   return (
-    <>
-      {navGroups.map((group) => (
-        <SidebarGroup key={group.group}>
-          <SidebarGroupLabel>{group.group}</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {group.items.map((item) => (
-                <SidebarMenuItem key={item.title}>
-                  {item.locked ? (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <div className="flex items-center gap-3 px-2 py-1.5 rounded-md text-sm text-muted-foreground/50 cursor-not-allowed w-full">
+    <SidebarGroup className="py-2">
+      <SidebarGroupContent>
+        <SidebarMenu className="space-y-1">
+          {navGroups.map((group) => {
+            if (group.direct) {
+              return (
+                <div key={group.group} className="space-y-0.5">
+                  {group.items.map((item) => (
+                    <SidebarMenuItem key={item.title}>
+                      <SidebarMenuButton asChild isActive={location === item.href} tooltip={item.title}>
+                        <Link href={item.href} className="flex items-center gap-3">
                           <item.icon className="w-4 h-4 shrink-0" />
                           <span className="flex-1">{item.title}</span>
-                          <Lock className="w-3 h-3 shrink-0 text-muted-foreground/40" />
-                        </div>
-                      </TooltipTrigger>
-                      <TooltipContent side="right" className="max-w-xs text-xs">
-                        {item.lockReason}
-                      </TooltipContent>
-                    </Tooltip>
-                  ) : (
-                    <SidebarMenuButton asChild isActive={location === item.href} tooltip={item.title}>
-                      <Link href={item.href} className="flex items-center gap-3">
-                        <item.icon className="w-4 h-4" />
-                        <span className="flex-1">{item.title}</span>
-                        {"badge" in item && item.badge && (
-                          <span className="flex items-center gap-0.5 text-[10px] font-semibold text-emerald-400 bg-emerald-400/10 border border-emerald-400/20 rounded px-1 py-0.5 leading-none shrink-0">
-                            <BadgeCheck className="w-3 h-3" />
-                            {item.badge}
-                          </span>
-                        )}
-                        {item.href === "/merchant/security" && disabledNotifCount > 0 && (
-                          <span className="flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-amber-500 text-[10px] font-bold text-black px-1 leading-none shrink-0">
-                            {disabledNotifCount}
-                          </span>
-                        )}
-                        {item.href === "/merchant/reports" && hasReportScheduleWarning && (
-                          <span className="flex items-center justify-center w-2 h-2 rounded-full bg-amber-400 shrink-0" aria-label="Report schedule issue" />
-                        )}
-                        {item.href === "/merchant/api-docs" && tryItPresetCount > 0 && (
-                          <span className="flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-primary/20 text-primary border border-primary/30 text-[10px] font-semibold px-1 leading-none shrink-0">
-                            {tryItPresetCount}
-                          </span>
-                        )}
-                      </Link>
-                    </SidebarMenuButton>
+                          {"badge" in item && item.badge && (
+                            <span className="flex items-center gap-0.5 text-[10px] font-semibold text-emerald-400 bg-emerald-400/10 border border-emerald-400/20 rounded px-1 py-0.5 leading-none shrink-0">
+                              <BadgeCheck className="w-3 h-3" />
+                              {item.badge}
+                            </span>
+                          )}
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ))}
+                </div>
+              );
+            }
+
+            const isOpen = openMerchantGroup === group.group;
+            const hasActiveChild = group.items.some((i) => location === i.href);
+            const GroupIcon = group.icon;
+            const groupAlertCount =
+              group.group === "Developer & API" && disabledNotifCount > 0 ? disabledNotifCount : 0;
+            const groupDotAlert =
+              group.group === "Payments & Banking" && hasReportScheduleWarning;
+
+            return (
+              <SidebarMenuItem key={group.group}>
+                <button
+                  type="button"
+                  onClick={() => setOpenMerchantGroup((prev) => (prev === group.group ? null : group.group))}
+                  aria-expanded={isOpen}
+                  className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-colors ${
+                    hasActiveChild
+                      ? "bg-sidebar-accent/70 text-primary"
+                      : "text-sidebar-foreground/90 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
+                  }`}
+                >
+                  <GroupIcon className="w-4 h-4 shrink-0" />
+                  <span className="flex-1 text-left truncate">{group.group}</span>
+                  {groupAlertCount > 0 && !isOpen && (
+                    <span className="flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-amber-500 text-[10px] font-bold text-black px-1 leading-none shrink-0">
+                      {groupAlertCount}
+                    </span>
                   )}
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-      ))}
-    </>
+                  {groupDotAlert && !isOpen && (
+                    <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                  )}
+                  <ChevronRight
+                    className={`w-4 h-4 shrink-0 text-muted-foreground transition-transform duration-200 ${
+                      isOpen ? "rotate-90 text-primary" : ""
+                    }`}
+                  />
+                </button>
+
+                {isOpen && (
+                  <div className="mt-1 ml-3.5 pl-2.5 border-l border-sidebar-border/60 space-y-0.5">
+                    {group.items.map((item) => (
+                      <div key={item.title}>
+                        {item.locked ? (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <div className="flex items-center gap-2.5 px-2 py-1.5 rounded-md text-xs text-muted-foreground/50 cursor-not-allowed w-full">
+                                <item.icon className="w-3.5 h-3.5 shrink-0" />
+                                <span className="flex-1 truncate">{item.title}</span>
+                                <Lock className="w-3 h-3 shrink-0 text-muted-foreground/40" />
+                              </div>
+                            </TooltipTrigger>
+                            <TooltipContent side="right" className="max-w-xs text-xs">
+                              {item.lockReason}
+                            </TooltipContent>
+                          </Tooltip>
+                        ) : (
+                          <SidebarMenuButton asChild isActive={location === item.href} tooltip={item.title} className="h-8 text-xs">
+                            <Link href={item.href} className="flex items-center gap-2.5">
+                              <item.icon className="w-3.5 h-3.5 shrink-0" />
+                              <span className="flex-1 truncate">{item.title}</span>
+                              {item.href === "/merchant/security" && disabledNotifCount > 0 && (
+                                <span className="flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-amber-500 text-[10px] font-bold text-black px-1 leading-none shrink-0">
+                                  {disabledNotifCount}
+                                </span>
+                              )}
+                              {item.href === "/merchant/reports" && hasReportScheduleWarning && (
+                                <span className="flex items-center justify-center w-2 h-2 rounded-full bg-amber-400 shrink-0" aria-label="Report schedule issue" />
+                              )}
+                              {item.href === "/merchant/api-docs" && tryItPresetCount > 0 && (
+                                <span className="flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-primary/20 text-primary border border-primary/30 text-[10px] font-semibold px-1 leading-none shrink-0">
+                                  {tryItPresetCount}
+                                </span>
+                              )}
+                            </Link>
+                          </SidebarMenuButton>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </SidebarMenuItem>
+            );
+          })}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
   );
 }
 
 const ADMIN_NAV = [
   {
     group: "Overview",
+    icon: LayoutDashboard,
+    direct: true,
     items: [
       { title: "Dashboard", icon: LayoutDashboard, href: "/admin/dashboard" },
     ],
   },
   {
-    group: "Merchants",
+    group: "Merchants & KYC",
+    icon: Store,
+    direct: false,
     items: [
       { title: "Merchants", icon: Store, href: "/admin/merchants" },
       { title: "KYC Review", icon: BadgeCheck, href: "/admin/kyc-review" },
@@ -488,7 +575,9 @@ const ADMIN_NAV = [
     ],
   },
   {
-    group: "Payments",
+    group: "Payments & Banking",
+    icon: Landmark,
+    direct: false,
     items: [
       { title: "Deposits", icon: ArrowDownLeft, href: "/admin/deposits" },
       { title: "Crypto Payments", icon: Coins, href: "/admin/crypto" },
@@ -505,6 +594,8 @@ const ADMIN_NAV = [
   },
   {
     group: "Instruments",
+    icon: QrCode,
+    direct: false,
     items: [
       { title: "Dynamic QR", icon: QrCode, href: "/admin/qr-codes" },
       { title: "Virtual Accounts", icon: Building2, href: "/admin/virtual-accounts" },
@@ -512,7 +603,9 @@ const ADMIN_NAV = [
     ],
   },
   {
-    group: "Gateways",
+    group: "Gateways & Routing",
+    icon: Plug,
+    direct: false,
     items: [
       { title: "UPI Gateways", icon: Zap, href: "/admin/upi-gateways" },
       { title: "Payment Gateways", icon: Plug, href: "/admin/payment-gateways" },
@@ -529,7 +622,9 @@ const ADMIN_NAV = [
     ],
   },
   {
-    group: "Razorpay",
+    group: "Razorpay Suite",
+    icon: CreditCard,
+    direct: false,
     items: [
       { title: "Razorpay Analytics", icon: BarChart3, href: "/admin/razorpay-analytics" },
       { title: "Razorpay Transactions", icon: CreditCard, href: "/admin/razorpay-transactions" },
@@ -539,7 +634,9 @@ const ADMIN_NAV = [
     ],
   },
   {
-    group: "Monitoring",
+    group: "Monitoring & Logs",
+    icon: Activity,
+    direct: false,
     items: [
       { title: "Webhook Logs", icon: Webhook, href: "/admin/webhook-logs" },
       { title: "Payout Webhook Logs", icon: Activity, href: "/admin/payout-webhook-logs" },
@@ -548,21 +645,9 @@ const ADMIN_NAV = [
     ],
   },
   {
-    group: "Control & Access",
-    items: [
-      { title: "Module Control", icon: ToggleLeft, href: "/admin/module-control" },
-      { title: "Feature Control", icon: Sliders, href: "/admin/feature-control" },
-      { title: "Account Details", icon: CreditCard, href: "/admin/account-details" },
-    ],
-  },
-  {
-    group: "Website CMS",
-    items: [
-      { title: "Promotional Campaigns", icon: Megaphone, href: "/admin/cms", superAdminOnly: true as const },
-    ],
-  },
-  {
-    group: "Finance",
+    group: "Finance & Reports",
+    icon: BarChart3,
+    direct: false,
     items: [
       { title: "Reconciliation",              icon: GitMerge,    href: "/admin/reconciliation" },
       { title: "Cashfree Payin Recon",        icon: Receipt,     href: "/admin/cashfree-payin-recon", superAdminOnly: true as const },
@@ -572,13 +657,20 @@ const ADMIN_NAV = [
     ],
   },
   {
-    group: "Support",
+    group: "Control & CMS",
+    icon: Sliders,
+    direct: false,
     items: [
-      { title: "Support Tickets", icon: Headphones, href: "/admin/support-tickets" },
+      { title: "Module Control", icon: ToggleLeft, href: "/admin/module-control" },
+      { title: "Feature Control", icon: Sliders, href: "/admin/feature-control" },
+      { title: "Account Details", icon: CreditCard, href: "/admin/account-details" },
+      { title: "Promotional Campaigns", icon: Megaphone, href: "/admin/cms", superAdminOnly: true as const },
     ],
   },
   {
     group: "Administration",
+    icon: Shield,
+    direct: false,
     items: [
       { title: "Audit Logs", icon: Shield, href: "/admin/audit-logs" },
       { title: "User Roles", icon: UserCog, href: "/admin/user-roles" },
@@ -595,6 +687,14 @@ const ADMIN_NAV = [
       { title: "IAM & Permissions", icon: ShieldCheck, href: "/admin/iam", superAdminOnly: true as const, permissionOverride: "iam_read" as const },
       { title: "Settings", icon: Settings, href: "/admin/settings" },
       { title: "API Reference", icon: BookOpen, href: "/admin/api-docs" },
+    ],
+  },
+  {
+    group: "Support",
+    icon: Headphones,
+    direct: true,
+    items: [
+      { title: "Support Tickets", icon: Headphones, href: "/admin/support-tickets" },
     ],
   },
 ];
@@ -717,61 +817,209 @@ function AdminSidebar() {
   const serverAuditSnoozed = serverAuditSnoozeTs != null && serverAuditSnoozeTs > Date.now();
   const isAuditSnoozed = serverAuditSnoozed || (localAuditSnoozeUntil != null && localAuditSnoozeUntil > Date.now());
 
+  const [navSearch, setNavSearch] = useState("");
+  const normalizedSearch = navSearch.trim().toLowerCase();
+
+  const isItemVisible = (item: any) => {
+    if (item.permissionOverride === "admin_email_delivery" && !hasEmailDelivery) return false;
+    if (item.superAdminOnly) {
+      const hasPermOverride = item.permissionOverride && hasIamRead;
+      if (!meData?.isSuperAdmin && !hasPermOverride) return false;
+    }
+    return true;
+  };
+
+  const isItemActive = (href: string) =>
+    location === href || (href === "/admin/audit-logs" && location.startsWith("/admin/audit-logs"));
+
+  const activeAdminGroup =
+    ADMIN_NAV.find((g) => !g.direct && g.items.some((item) => isItemActive(item.href)))?.group ?? null;
+
+  const [openAdminGroup, setOpenAdminGroup] = useState<string | null>(activeAdminGroup);
+
+  useEffect(() => {
+    if (activeAdminGroup) {
+      setOpenAdminGroup(activeAdminGroup);
+    }
+  }, [activeAdminGroup]);
+
   return (
-    <>
-      {ADMIN_NAV.map((group) => (
-        <SidebarGroup key={group.group}>
-          <SidebarGroupLabel>{group.group}</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {group.items.map((item) => {
-                if ((item as any).permissionOverride === "admin_email_delivery" && !hasEmailDelivery) return null;
-                if ((item as any).superAdminOnly) {
-                  const hasPermOverride = (item as any).permissionOverride && hasIamRead;
-                  if (!meData?.isSuperAdmin && !hasPermOverride) return null;
-                }
-                const isAuditLogs = item.href === "/admin/audit-logs";
-                const isReports = item.href === "/admin/reports";
-                const isActive = location === item.href || (isAuditLogs && location.startsWith("/admin/audit-logs"));
-                const linkHref = isAuditLogs && !isAuditSnoozed && neverCount > 0
-                  ? "/admin/audit-logs?tab=compliance"
-                  : isReports && !isSnoozed && hasDeliveryAlert
-                  ? "/admin/reports?tab=delivery-health"
-                  : item.href;
-                return (
-                  <SidebarMenuItem key={item.title}>
-                    <SidebarMenuButton asChild isActive={isActive} tooltip={item.title}>
-                      <Link href={linkHref} className="flex items-center gap-3">
-                        <item.icon className="w-4 h-4 shrink-0" />
-                        <span className="flex-1">{item.title}</span>
-                        {isAuditLogs && !isAuditSnoozed && neverCount > 0 && (
-                          <span className="flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-amber-500 text-[10px] font-bold text-black px-1 leading-none">
-                            {neverCount > 99 ? "99+" : neverCount}
-                          </span>
-                        )}
-                        {isReports && overdueCount > 0 && (
-                          <span className="flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-amber-500 text-[10px] font-bold text-black px-1 leading-none" aria-label={`${overdueCount} overdue schedule${overdueCount !== 1 ? "s" : ""}`}>
-                            {overdueCount > 99 ? "99+" : overdueCount}
-                          </span>
-                        )}
-                        {isReports && !isSnoozed && deliveryFailureCount > 0 && (
-                          <span className="flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-red-500 text-[10px] font-bold text-white px-1 leading-none">
-                            {deliveryFailureCount > 99 ? "99+" : deliveryFailureCount}
-                          </span>
-                        )}
-                        {isReports && !isSnoozed && hasDeliveryAlert && (
-                          <span className="flex items-center justify-center w-2 h-2 rounded-full bg-amber-400 shrink-0" aria-label="Delivery health alert" />
-                        )}
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                );
-              })}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-      ))}
-    </>
+    <SidebarGroup className="py-2">
+      {/* Compact menu quick-filter */}
+      <div className="px-2 pb-2">
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-muted-foreground pointer-events-none" />
+          <input
+            type="text"
+            value={navSearch}
+            onChange={(e) => setNavSearch(e.target.value)}
+            placeholder="Search menu..."
+            aria-label="Search admin sidebar menu"
+            className="w-full h-8 pl-8 pr-7 rounded-md bg-sidebar-accent/40 border border-sidebar-border/60 text-xs text-sidebar-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
+          />
+          {navSearch && (
+            <button
+              type="button"
+              onClick={() => setNavSearch("")}
+              aria-label="Clear menu search"
+              className="absolute right-2 top-2 text-muted-foreground hover:text-sidebar-foreground"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <SidebarGroupContent>
+        <SidebarMenu className="space-y-1">
+          {ADMIN_NAV.map((group) => {
+            const visibleItems = group.items.filter((item) => {
+              if (!isItemVisible(item)) return false;
+              if (!normalizedSearch) return true;
+              return (
+                item.title.toLowerCase().includes(normalizedSearch) ||
+                group.group.toLowerCase().includes(normalizedSearch)
+              );
+            });
+
+            if (visibleItems.length === 0) return null;
+
+            if (group.direct) {
+              return (
+                <div key={group.group} className="space-y-0.5">
+                  {visibleItems.map((item) => {
+                    const active = isItemActive(item.href);
+                    return (
+                      <SidebarMenuItem key={item.title}>
+                        <SidebarMenuButton asChild isActive={active} tooltip={item.title}>
+                          <Link href={item.href} className="flex items-center gap-2.5 font-medium">
+                            <item.icon className="w-4 h-4 shrink-0" />
+                            <span className="flex-1 truncate">{item.title}</span>
+                          </Link>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    );
+                  })}
+                </div>
+              );
+            }
+
+            const isOpen = Boolean(normalizedSearch) || openAdminGroup === group.group;
+            const hasActiveChild = visibleItems.some((item) => isItemActive(item.href));
+            const GroupIcon = group.icon;
+
+            const showAdminAuditBadge =
+              group.group === "Administration" && !isAuditSnoozed && neverCount > 0;
+            const showFinanceFailBadge =
+              group.group === "Finance & Reports" && !isSnoozed && deliveryFailureCount > 0;
+            const showFinanceOverdueBadge =
+              group.group === "Finance & Reports" && overdueCount > 0 && !showFinanceFailBadge;
+            const showFinanceDot =
+              group.group === "Finance & Reports" && !isSnoozed && hasDeliveryAlert && !showFinanceFailBadge && !showFinanceOverdueBadge;
+
+            return (
+              <SidebarMenuItem key={group.group}>
+                <button
+                  type="button"
+                  onClick={() => setOpenAdminGroup((prev) => (prev === group.group ? null : group.group))}
+                  aria-expanded={isOpen}
+                  className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-colors ${
+                    hasActiveChild
+                      ? "bg-sidebar-accent/70 text-primary"
+                      : "text-sidebar-foreground/90 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
+                  }`}
+                >
+                  <GroupIcon className="w-4 h-4 shrink-0" />
+                  <span className="flex-1 text-left truncate">{group.group}</span>
+
+                  {!isOpen && showAdminAuditBadge && (
+                    <span className="flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-amber-500 text-[10px] font-bold text-black px-1 leading-none shrink-0">
+                      {neverCount > 99 ? "99+" : neverCount}
+                    </span>
+                  )}
+                  {!isOpen && showFinanceFailBadge && (
+                    <span className="flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-red-500 text-[10px] font-bold text-white px-1 leading-none shrink-0">
+                      {deliveryFailureCount > 99 ? "99+" : deliveryFailureCount}
+                    </span>
+                  )}
+                  {!isOpen && showFinanceOverdueBadge && (
+                    <span className="flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-amber-500 text-[10px] font-bold text-black px-1 leading-none shrink-0">
+                      {overdueCount > 99 ? "99+" : overdueCount}
+                    </span>
+                  )}
+                  {!isOpen && showFinanceDot && (
+                    <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                  )}
+
+                  <span className="text-[10px] text-muted-foreground/70 tabular-nums shrink-0">
+                    {visibleItems.length}
+                  </span>
+                  <ChevronRight
+                    className={`w-4 h-4 shrink-0 text-muted-foreground transition-transform duration-200 ${
+                      isOpen ? "rotate-90 text-primary" : ""
+                    }`}
+                  />
+                </button>
+
+                {isOpen && (
+                  <div className="mt-1 ml-3.5 pl-2.5 border-l border-sidebar-border/60 space-y-0.5">
+                    {visibleItems.map((item) => {
+                      const isAuditLogs = item.href === "/admin/audit-logs";
+                      const isReports = item.href === "/admin/reports";
+                      const isActive = isItemActive(item.href);
+                      const linkHref =
+                        isAuditLogs && !isAuditSnoozed && neverCount > 0
+                          ? "/admin/audit-logs?tab=compliance"
+                          : isReports && !isSnoozed && hasDeliveryAlert
+                            ? "/admin/reports?tab=delivery-health"
+                            : item.href;
+                      return (
+                        <SidebarMenuButton
+                          key={item.title}
+                          asChild
+                          isActive={isActive}
+                          tooltip={item.title}
+                          className="h-8 text-xs"
+                        >
+                          <Link href={linkHref} className="flex items-center gap-2.5">
+                            <item.icon className="w-3.5 h-3.5 shrink-0" />
+                            <span className="flex-1 truncate">{item.title}</span>
+                            {isAuditLogs && !isAuditSnoozed && neverCount > 0 && (
+                              <span className="flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-amber-500 text-[10px] font-bold text-black px-1 leading-none">
+                                {neverCount > 99 ? "99+" : neverCount}
+                              </span>
+                            )}
+                            {isReports && overdueCount > 0 && (
+                              <span
+                                className="flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-amber-500 text-[10px] font-bold text-black px-1 leading-none"
+                                aria-label={`${overdueCount} overdue schedule${overdueCount !== 1 ? "s" : ""}`}
+                              >
+                                {overdueCount > 99 ? "99+" : overdueCount}
+                              </span>
+                            )}
+                            {isReports && !isSnoozed && deliveryFailureCount > 0 && (
+                              <span className="flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-red-500 text-[10px] font-bold text-white px-1 leading-none">
+                                {deliveryFailureCount > 99 ? "99+" : deliveryFailureCount}
+                              </span>
+                            )}
+                            {isReports && !isSnoozed && hasDeliveryAlert && (
+                              <span
+                                className="flex items-center justify-center w-2 h-2 rounded-full bg-amber-400 shrink-0"
+                                aria-label="Delivery health alert"
+                              />
+                            )}
+                          </Link>
+                        </SidebarMenuButton>
+                      );
+                    })}
+                  </div>
+                )}
+              </SidebarMenuItem>
+            );
+          })}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
   );
 }
 
