@@ -513,6 +513,9 @@ export default function MerchantBankingPage() {
               key={tile.key}
               type="button"
               disabled={!tile.enabled}
+              data-spotlight=""
+              data-tilt=""
+              data-tilt-max="4"
               onClick={() => tile.enabled && setActiveTab(tile.key)}
               className={`group text-left rounded-xl border p-3.5 transition-all ${
                 tile.enabled

@@ -67,6 +67,7 @@ import IntegrationGuide from "@/pages/integration-guide";
 import AdminLegalPages from "@/pages/admin/legal-pages";
 import { CookieConsent } from "@/components/ui/cookie-consent";
 import { HelpKartWidget } from "@/components/ui/helpkart-widget";
+import { FluidMotionCursor } from "@/components/ui/fluid-motion-cursor";
 
 // Auth Pages
 import AdminLogin from "@/pages/admin/login";
@@ -735,6 +736,7 @@ function App() {
         <AuthProvider>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
             <Router />
+            <FluidMotionCursor />
             <CookieConsent />
             <HelpKartWidget />
           </WouterRouter>
