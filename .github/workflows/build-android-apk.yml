@@ -1,0 +1,47 @@
+name: Build RasoKart Android APK
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'artifacts/rasokart-apk/**'
+      - '.github/workflows/build-android-apk.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'artifacts/rasokart-apk/**'
+      - '.github/workflows/build-android-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    name: Assemble Android APK (v2.0.0)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle 8.5
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.5'
+
+      - name: Build Debug APK
+        working-directory: artifacts/rasokart-apk
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Upload RasoKart APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rasokart-android-v2.0.0-debug-apk
+          path: artifacts/rasokart-apk/app/build/outputs/apk/debug/*.apk
+          retention-days: 30

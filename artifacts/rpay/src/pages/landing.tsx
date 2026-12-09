@@ -55,8 +55,59 @@ import {
   SendHorizonal,
   Banknote,
   Clock,
+  Fingerprint,
+  Receipt,
+  Printer,
 } from "lucide-react";
 import { InstallAppButton } from "@/components/ui/install-app-banner";
+
+const bankingSuiteServices = [
+  {
+    icon: Fingerprint,
+    title: "AEPS Aadhaar Banking",
+    tag: "Biometric Ready",
+    description:
+      "Aadhaar-enabled Cash Withdrawal (₹100–₹1,00,000), Balance Enquiry, and Mini Statement with Daily 2FA & Mantra / Morpho / Startek RD Service support.",
+    color: "text-emerald-400",
+    bg: "bg-emerald-500/12 border-emerald-500/25",
+  },
+  {
+    icon: SendHorizonal,
+    title: "Domestic Money Transfer (DMT)",
+    tag: "IMPS • NEFT • RTGS",
+    description:
+      "Instant bank transfers across all Indian banks with remitter eKYC, OTP-verified beneficiaries, transparent slabs, and instant UTR receipts.",
+    color: "text-cyan-400",
+    bg: "bg-cyan-500/12 border-cyan-500/25",
+  },
+  {
+    icon: Receipt,
+    title: "BBPS Utility Bill Payments",
+    tag: "Bharat BillPay",
+    description:
+      "Live bill fetch and instant payment for Electricity, FASTag, Gas, Water, Broadband, Postpaid, Credit Cards, and Loan EMIs with assured receipts.",
+    color: "text-violet-400",
+    bg: "bg-violet-500/12 border-violet-500/25",
+  },
+  {
+    icon: Smartphone,
+    title: "Mobile & DTH Recharge",
+    tag: "Auto-Detect + Plans",
+    description:
+      "Prepaid mobile and DTH recharges with automatic operator & circle detection, tabbed live plan browser, and instant merchant cashback commissions.",
+    color: "text-amber-400",
+    bg: "bg-amber-500/12 border-amber-500/25",
+  },
+  {
+    icon: Landmark,
+    title: "Instant Bank Settlement Payout",
+    tag: "24×7 Move-to-Bank",
+    description:
+      "Settle AEPS and wallet balances directly into merchant bank accounts via IMPS, NEFT, or RTGS with automated reconciliation and webhook alerts.",
+    color: "text-sky-400",
+    bg: "bg-sky-500/12 border-sky-500/25",
+  },
+];
 
 const services = [
   {
@@ -576,6 +627,76 @@ export default function Landing() {
                 <p className="text-sm leading-relaxed text-slate-300">{svc.description}</p>
               </div>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* BANKING & UTILITY SUITE (AEPS • DMT • BBPS • RECHARGE • PAYOUT) */}
+      <section id="banking-suite" className="relative py-16 sm:py-20 bg-gradient-to-b from-card/20 via-background to-card/10 border-y border-border/40">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="mb-12 text-center">
+            <Badge className="mb-4 border-emerald-400/30 bg-emerald-400/10 text-emerald-400" variant="outline">
+              RasoKart Banking &amp; Utility Suite
+            </Badge>
+            <h2 className="text-3xl font-bold tracking-tight sm:text-5xl">
+              AEPS, BBPS, DMT, Recharge &amp;{" "}
+              <span className="bg-gradient-to-r from-emerald-400 via-cyan-400 to-violet-400 bg-clip-text text-transparent">
+                Instant Settlements
+              </span>
+            </h2>
+            <p className="mx-auto mt-4 max-w-2xl text-muted-foreground">
+              Launch a full-scale B2B banking &amp; utility network from one platform — controlled top-down by Super Admin with plan-wise commission slabs, desktop web access, and Android OTG biometric app support.
+            </p>
+          </div>
+
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {bankingSuiteServices.map((item) => (
+              <div
+                key={item.title}
+                className="group rounded-2xl border border-slate-700/75 bg-gradient-to-b from-card/95 to-card/75 p-6 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] transition-all hover:border-emerald-400/50"
+              >
+                <div className="mb-4 flex items-center justify-between gap-2">
+                  <div className={`inline-flex h-12 w-12 items-center justify-center rounded-xl border ${item.bg}`}>
+                    <item.icon className={`h-6 w-6 ${item.color}`} />
+                  </div>
+                  <Badge variant="outline" className="border-slate-600/80 bg-slate-800/60 text-[11px] text-slate-200">
+                    {item.tag}
+                  </Badge>
+                </div>
+                <h3 className="mb-2 text-lg font-bold tracking-tight text-white">{item.title}</h3>
+                <p className="text-sm leading-relaxed text-slate-300">{item.description}</p>
+              </div>
+            ))}
+
+            {/* Web + Android OTG App Highlight Tile */}
+            <div className="flex flex-col justify-between rounded-2xl border border-emerald-500/35 bg-gradient-to-br from-emerald-500/15 via-cyan-500/10 to-card p-6">
+              <div>
+                <div className="mb-4 flex items-center gap-2">
+                  <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-300">
+                    <Printer className="h-5 w-5" />
+                  </div>
+                  <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/30">
+                    Web + Android App
+                  </Badge>
+                </div>
+                <h3 className="mb-2 text-lg font-bold text-white">Desktop &amp; Android OTG Ready</h3>
+                <p className="text-sm leading-relaxed text-slate-300">
+                  Works on PC browsers (Mantra / Morpho / Startek local RD Service) and the RasoKart Android App with native OTG fingerprint capture &amp; 58mm Bluetooth thermal receipt printing.
+                </p>
+              </div>
+              <div className="mt-5 flex flex-wrap gap-2.5">
+                <Link href="/merchant/apply">
+                  <Button size="sm" className="bg-emerald-500 text-slate-950 font-semibold hover:bg-emerald-400">
+                    Apply as Partner <ArrowRight className="ml-1.5 h-4 w-4" />
+                  </Button>
+                </Link>
+                <Link href="/merchant/login">
+                  <Button size="sm" variant="outline" className="border-slate-600">
+                    Merchant Login
+                  </Button>
+                </Link>
+              </div>
+            </div>
           </div>
         </div>
       </section>
