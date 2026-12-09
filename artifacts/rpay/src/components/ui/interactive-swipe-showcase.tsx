@@ -168,8 +168,8 @@ export function InteractiveSwipeShowcase() {
   const step = (dir: 1 | -1) => goTo(activeIndex + dir);
 
   const isInteractiveTarget = (target: EventTarget | null): boolean => {
-    if (!(target instanceof HTMLElement)) return false;
-    return Boolean(target.closest("button, a, input, [role='button']"));
+    if (!(target instanceof Element)) return false;
+    return Boolean(target.closest("button, a, input, [role='button'], [role='tab']"));
   };
 
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
@@ -287,14 +287,17 @@ export function InteractiveSwipeShowcase() {
         }}
       />
 
-      {/* Interactive Drag-Leaning Content Stage */}
+      {/* Interactive Drag-Leaning Wrapper (kept separate from CSS entrance animation) */}
       <div
-        key={slide.id}
-        className="rk-swipe-slide-in relative z-10 grid items-center gap-8 px-6 py-8 sm:px-10 sm:py-12 lg:grid-cols-12 lg:gap-10 lg:px-14 lg:py-14"
+        className="relative z-10"
         style={{
           transform: dragDx !== 0 ? `translate3d(${dragDx}px, 0, 0)` : undefined,
           transition: isDragging ? "none" : "transform 360ms cubic-bezier(0.22, 1, 0.36, 1)",
         }}
+      >
+      <div
+        key={slide.id}
+        className="rk-swipe-slide-in grid items-center gap-8 px-6 py-8 sm:px-10 sm:py-12 lg:grid-cols-12 lg:gap-10 lg:px-14 lg:py-14"
       >
         {/* Left Editorial Column (JSW PHEV-inspired uppercase luxury typography) */}
         <div className="lg:col-span-6 space-y-5">
@@ -415,6 +418,7 @@ export function InteractiveSwipeShowcase() {
             </div>
           </div>
         </div>
+      </div>
       </div>
 
       {/* Bottom Controls Bar: Animated Progress Pills + Prev/Next Buttons */}

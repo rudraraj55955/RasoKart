@@ -187,7 +187,7 @@ export function FluidMotionCursor() {
       }
     };
 
-    const resolveTargetMode = (el: HTMLElement | null): { mode: CursorMode; label: string } => {
+    const resolveTargetMode = (el: Element | null): { mode: CursorMode; label: string } => {
       if (!el) return { mode: "default", label: "SWIPE" };
 
       // Text entry & native inputs always stay clean & unobstructed
@@ -226,7 +226,7 @@ export function FluidMotionCursor() {
         visible = true;
       }
 
-      const targetEl = e.target instanceof HTMLElement ? e.target : null;
+      const targetEl = e.target instanceof Element ? e.target : null;
       const next = resolveTargetMode(targetEl);
       if (next.mode !== mode || next.label !== customLabel || firstMove) {
         mode = next.mode;
