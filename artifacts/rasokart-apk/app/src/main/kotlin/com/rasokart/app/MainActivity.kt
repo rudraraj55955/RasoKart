@@ -125,9 +125,17 @@ class MainActivity : AppCompatActivity() {
                 != PackageManager.PERMISSION_GRANTED
             ) add(Manifest.permission.CAMERA)
 
-            if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION)
-                != PackageManager.PERMISSION_GRANTED
-            ) add(Manifest.permission.ACCESS_FINE_LOCATION)
+            val hasFineLocation =
+                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                    PackageManager.PERMISSION_GRANTED
+            val hasCoarseLocation =
+                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+                    PackageManager.PERMISSION_GRANTED
+            if (!hasFineLocation || !hasCoarseLocation) {
+                // Android 12+ requires requesting coarse and fine location permissions together
+                add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                add(Manifest.permission.ACCESS_FINE_LOCATION)
+            }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.BLUETOOTH_CONNECT)
@@ -254,6 +262,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         @SuppressLint("MissingPermission")
         fun printBluetoothReceipt(receiptText: String): Boolean {
+            if (!isTrustedOrigin(currentPageUrl)) return false
             if (receiptText.isBlank()) return false
             if (!hasBluetoothPermission()) {
                 runOnUiThread {

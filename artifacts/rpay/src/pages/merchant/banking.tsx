@@ -25,7 +25,7 @@ import { MerchantDmtPanel } from "@/components/banking/merchant-dmt-panel";
 declare global {
   interface Window {
     RasoKartPrinterBridge?: {
-      printReceipt?: (receiptText: string) => boolean | void;
+      printReceipt?: (receiptText: string) => boolean;
       listPairedPrinters?: () => string;
     };
   }
@@ -411,11 +411,8 @@ export default function MerchantBankingPage() {
     Math.round((Number(access.usedTodayInr) / Math.max(1, Number(access.dailyLimitInr))) * 100),
   );
 
-  const txns = txnsQuery.data?.transactions ?? [];
-  const totalCommEarned = txns
-    .filter((t) => t.status === "SUCCESS")
-    .reduce((acc, t) => acc + Number(t.commissionInr || 0), 0);
-  const successTxnCount = txns.filter((t) => t.status === "SUCCESS").length;
+  const totalCommEarned = Number(access.totalCommissionEarnedInr ?? 0);
+  const successTxnCount = Number(access.successTxnCount ?? 0);
 
   const serviceTiles = [
     {
@@ -1173,7 +1170,13 @@ export default function MerchantBankingPage() {
                 variant="secondary"
                 onClick={() => {
                   try {
-                    window.RasoKartPrinterBridge?.printReceipt?.(buildThermalReceiptText(receiptTxn));
+                    const dispatched = window.RasoKartPrinterBridge?.printReceipt?.(
+                      buildThermalReceiptText(receiptTxn),
+                    );
+                    if (dispatched !== true) {
+                      toast.error("Thermal printer unavailable — turn on Bluetooth and grant permission");
+                      return;
+                    }
                     toast.success("Sent to Bluetooth 58mm thermal printer");
                   } catch {
                     toast.error("Thermal printer unavailable — check Bluetooth pairing");

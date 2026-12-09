@@ -886,7 +886,7 @@ router.get("/merchant/access", async (req: Request, res: Response) => {
       return;
     }
 
-    const [cfg, [perm], [wallet], slabs, dailyRows] = await Promise.all([
+    const [cfg, [perm], [wallet], slabs, dailyRows, summaryRows] = await Promise.all([
       getOrCreateProviderConfig(),
       db
         .select()
@@ -910,7 +910,25 @@ router.get("/merchant/access", async (req: Request, res: Response) => {
           AND status IN ('PENDING', 'SUCCESS')
           AND created_at >= DATE_TRUNC('day', NOW())
       `),
+      db.execute(sql`
+        SELECT
+          environment,
+          COALESCE(SUM(commission_inr), 0) AS total_commission_inr,
+          COUNT(*)::int AS success_txn_count
+        FROM banking_transactions
+        WHERE merchant_id = ${user.merchantId}
+          AND status = 'SUCCESS'
+        GROUP BY environment
+      `),
     ]);
+
+    const envSummary = (
+      summaryRows.rows as Array<{
+        environment?: string;
+        total_commission_inr?: string | number;
+        success_txn_count?: string | number;
+      }> | undefined
+    )?.find((r) => r.environment === cfg.environment);
 
     const services = {
       recharge: Boolean(cfg.masterEnabled && cfg.rechargeEnabled && perm?.rechargeEnabled),
@@ -930,6 +948,8 @@ router.get("/merchant/access", async (req: Request, res: Response) => {
       dailyLimitInr: perm?.dailyLimitInr ?? "200000.00",
       singleTxnLimitInr: perm?.singleTxnLimitInr ?? "50000.00",
       usedTodayInr: fmt2(num((dailyRows.rows?.[0] as any)?.used_today)),
+      totalCommissionEarnedInr: fmt2(num(envSummary?.total_commission_inr)),
+      successTxnCount: Number(envSummary?.success_txn_count ?? 0),
       outlets: {
         aepsOutletId:
           perm?.aepsOutletId &&
