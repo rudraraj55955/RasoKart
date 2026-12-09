@@ -20,6 +20,7 @@ import { useCompanySettings } from "@/lib/company-settings";
 import { Card, CardContent } from "@/components/ui/card";
 import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav";
 import { InstallAppButton } from "@/components/ui/install-app-banner";
+import { useMotionFxPreference } from "@/components/ui/fluid-motion-cursor";
 import { apiUrl } from "@/lib/api-url";
 import { APP_VERSION, BUILD_DATE, getBuildStampLabel } from "@/lib/build-info";
 
@@ -1258,6 +1259,7 @@ export function DashboardLayout({ children, publicMode = false }: DashboardLayou
   // render". Calling it here, before any early return, keeps hook order
   // stable across both renders.
   const { companyName, supportPhone } = useCompanySettings();
+  const { enabled: motionFxEnabled, toggle: toggleMotionFx } = useMotionFxPreference();
 
   if (!publicMode && !user) {
     return (
@@ -1329,6 +1331,27 @@ export function DashboardLayout({ children, publicMode = false }: DashboardLayou
               variant="ghost"
               className="w-full justify-start text-muted-foreground hover:text-foreground text-xs h-8 px-2"
             />
+            <button
+              type="button"
+              data-no-touch-expand
+              onClick={toggleMotionFx}
+              className="hidden md:flex w-full items-center justify-between rounded-md px-2 h-8 text-xs text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground transition-colors"
+              title="Toggle smooth mouse follower & card spotlight effects"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Zap className={`w-3.5 h-3.5 ${motionFxEnabled ? "text-cyan-400" : "text-muted-foreground"}`} />
+                <span>Cursor FX</span>
+              </span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                  motionFxEnabled
+                    ? "bg-cyan-500/15 text-cyan-300 border border-cyan-500/30"
+                    : "bg-muted text-muted-foreground border border-border"
+                }`}
+              >
+                {motionFxEnabled ? "ON" : "OFF"}
+              </span>
+            </button>
             <div className="flex items-center justify-between gap-2 px-2">
               <p className="text-[10px] text-muted-foreground/70 truncate" title={`Operated by ${companyName} · Support: ${supportPhone}`}>
                 Operated by {companyName} · {supportPhone}

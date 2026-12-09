@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { RasoKartLogo } from "@/components/ui/rasokart-logo";
 import { PromoBannerSlot } from "@/components/ui/promo-banner";
 import { SiteFooter } from "@/components/ui/site-footer";
+import { InteractiveSwipeShowcase } from "@/components/ui/interactive-swipe-showcase";
 import { useCompanySettings } from "@/lib/company-settings";
 import { SUPPORT_EMAIL } from "@/lib/support-config";
 import { trackEvent } from "@/lib/analytics";
@@ -439,7 +440,7 @@ export default function Landing() {
       {/* STICKY TOP STACK: Announcement Bar + NAV */}
       <div className="sticky top-0 z-50">
         <PromoBannerSlot placement="announcement_bar" />
-        <header className="border-b border-border/40 bg-background/85 backdrop-blur-xl">
+        <header className="border-b border-white/10 bg-background/75 shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-2xl">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
           {/* Logo — always routes home */}
           <Link href="/" className="flex items-center gap-3 hover:opacity-90 transition-opacity">
@@ -450,6 +451,7 @@ export default function Landing() {
           {/* Desktop nav — only at lg+ (1024px+); 768px has too many items to fit without overflow */}
           <nav className="hidden items-center gap-6 text-sm text-muted-foreground lg:flex">
             <a href="#services" className="transition-colors hover:text-foreground">Services</a>
+            <a href="#banking-suite" className="transition-colors hover:text-foreground">Banking Suite</a>
             <a href="#features" className="transition-colors hover:text-foreground">Dashboard</a>
             <a href="#settlement" className="transition-colors hover:text-foreground">Settlement</a>
             <Link href="/merchant/api-docs" className="transition-colors hover:text-foreground">API Docs</Link>
@@ -618,6 +620,9 @@ export default function Landing() {
             {services.map((svc) => (
               <div
                 key={svc.title}
+                data-spotlight
+                data-tilt
+                data-tilt-max="4"
                 className="group rounded-2xl border border-slate-700/75 bg-gradient-to-b from-card/95 to-card/75 p-6 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] backdrop-blur-sm transition-all hover:border-cyan-400/50 hover:bg-card"
               >
                 <div className={`mb-4 inline-flex h-12 w-12 items-center justify-center rounded-xl ${svc.bg}`}>
@@ -649,10 +654,15 @@ export default function Landing() {
             </p>
           </div>
 
+          <InteractiveSwipeShowcase />
+
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {bankingSuiteServices.map((item) => (
               <div
                 key={item.title}
+                data-spotlight
+                data-tilt
+                data-tilt-max="4"
                 className="group rounded-2xl border border-slate-700/75 bg-gradient-to-b from-card/95 to-card/75 p-6 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] transition-all hover:border-emerald-400/50"
               >
                 <div className="mb-4 flex items-center justify-between gap-2">
@@ -669,7 +679,12 @@ export default function Landing() {
             ))}
 
             {/* Web + Android OTG App Highlight Tile */}
-            <div className="flex flex-col justify-between rounded-2xl border border-emerald-500/35 bg-gradient-to-br from-emerald-500/15 via-cyan-500/10 to-card p-6">
+            <div
+              data-spotlight
+              data-tilt
+              data-tilt-max="4"
+              className="flex flex-col justify-between rounded-2xl border border-emerald-500/35 bg-gradient-to-br from-emerald-500/15 via-cyan-500/10 to-card p-6"
+            >
               <div>
                 <div className="mb-4 flex items-center gap-2">
                   <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-300">
