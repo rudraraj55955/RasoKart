@@ -21,6 +21,38 @@ import {
 } from "lucide-react";
 import { MerchantAepsPanel } from "@/components/banking/merchant-aeps-panel";
 import { MerchantDmtPanel } from "@/components/banking/merchant-dmt-panel";
+
+declare global {
+  interface Window {
+    RasoKartPrinterBridge?: {
+      printReceipt?: (receiptText: string) => boolean;
+      listPairedPrinters?: () => string;
+    };
+  }
+}
+
+function buildThermalReceiptText(txn: BankingMerchantTransaction): string {
+  const lines = [
+    "================================",
+    "       RASOKART BANKING         ",
+    "     OFFICIAL TXN RECEIPT       ",
+    "================================",
+    `Txn ID   : ${txn.txnId}`,
+    `Service  : ${serviceDisplayName(txn.serviceType)}`,
+    `Operator : ${txn.operatorName}`,
+    `To       : ${txn.recipientIdentifier}`,
+    `Amount   : Rs.${Number(txn.amountInr).toFixed(2)}`,
+    ...(Number(txn.chargeInr) > 0 ? [`Fee      : Rs.${Number(txn.chargeInr).toFixed(2)}`] : []),
+    ...(Number(txn.commissionInr) > 0 ? [`Comm     : Rs.${Number(txn.commissionInr).toFixed(2)}`] : []),
+    `Status   : ${txn.status}`,
+    ...(txn.referenceNo ? [`Ref/UTR  : ${txn.referenceNo}`] : []),
+    `Date     : ${format(new Date(txn.createdAt), "dd-MM-yyyy hh:mm a")}`,
+    "--------------------------------",
+    "   Thank you for using RasoKart ",
+    "================================\n\n\n",
+  ];
+  return lines.join("\n");
+}
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -379,9 +411,57 @@ export default function MerchantBankingPage() {
     Math.round((Number(access.usedTodayInr) / Math.max(1, Number(access.dailyLimitInr))) * 100),
   );
 
+  const totalCommEarned = Number(access.totalCommissionEarnedInr ?? 0);
+  const successTxnCount = Number(access.successTxnCount ?? 0);
+
+  const serviceTiles = [
+    {
+      key: "aeps",
+      label: "AEPS Banking",
+      sub: "Cash Out • BE • MS",
+      icon: Fingerprint,
+      enabled: access.services.aeps,
+      accent: "from-emerald-500/20 to-emerald-500/5 border-emerald-500/35 text-emerald-300",
+    },
+    {
+      key: "dmt",
+      label: "Money Transfer",
+      sub: "IMPS • NEFT • RTGS",
+      icon: Send,
+      enabled: access.services.dmt,
+      accent: "from-cyan-500/20 to-cyan-500/5 border-cyan-500/35 text-cyan-300",
+    },
+    {
+      key: "bbps",
+      label: "BBPS Bill Pay",
+      sub: "Electricity • FASTag",
+      icon: Receipt,
+      enabled: access.services.bbps,
+      accent: "from-violet-500/20 to-violet-500/5 border-violet-500/35 text-violet-300",
+    },
+    {
+      key: "recharge",
+      label: "Recharge & DTH",
+      sub: "Live Plans • Cashback",
+      icon: Smartphone,
+      enabled: access.services.recharge,
+      accent: "from-amber-500/20 to-amber-500/5 border-amber-500/35 text-amber-300",
+    },
+    {
+      key: "payout",
+      label: "Instant Payout",
+      sub: "Move-to-Bank ₹300+",
+      icon: Landmark,
+      enabled: access.services.aepsPayout,
+      accent: "from-sky-500/20 to-sky-500/5 border-sky-500/35 text-sky-300",
+    },
+  ];
+
+  const hasThermalBridge = typeof window !== "undefined" && Boolean(window.RasoKartPrinterBridge?.printReceipt);
+
   return (
     <div className="space-y-6">
-      {/* Top Header & Wallet Strip */}
+      {/* Top Header & Super-App Wallet Strip */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
@@ -391,19 +471,24 @@ export default function MerchantBankingPage() {
             )}
           </div>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Instant utility payments, mobile/DTH recharges, and bank settlements powered by your RasoKart Wallet.
+            AEPS Aadhaar Banking, DMT Transfers, BBPS Bill Pay, Mobile/DTH Recharges &amp; Instant Settlements.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <Card className="px-4 py-2.5 flex items-center gap-3">
-            <Wallet className="w-5 h-5 text-emerald-400" />
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5">
+          <Card className="px-3.5 py-2.5 flex items-center gap-2.5">
+            <Wallet className="w-5 h-5 text-emerald-400 shrink-0" />
             <div>
-              <div className="text-[11px] text-muted-foreground">Available Wallet</div>
-              <div className="text-base font-bold">{formatInrBanking(access.walletAvailableInr)}</div>
+              <div className="text-[11px] text-muted-foreground">Wallet Balance</div>
+              <div className="text-sm sm:text-base font-bold">{formatInrBanking(access.walletAvailableInr)}</div>
             </div>
           </Card>
-          <Card className="px-4 py-2.5 min-w-[180px]">
+          <Card className="px-3.5 py-2.5">
+            <div className="text-[11px] text-muted-foreground">Commission Earned</div>
+            <div className="text-sm sm:text-base font-bold text-emerald-400">{formatInrBanking(totalCommEarned)}</div>
+            <div className="text-[10px] text-muted-foreground">{successTxnCount} successful txns</div>
+          </Card>
+          <Card className="px-3.5 py-2.5 col-span-2 sm:min-w-[170px]">
             <div className="flex items-center justify-between text-[11px] text-muted-foreground">
               <span>Daily Limit</span>
               <span>{dailyPct}%</span>
@@ -411,8 +496,49 @@ export default function MerchantBankingPage() {
             <div className="text-xs font-medium mt-0.5">
               {formatInrBanking(access.usedTodayInr)} / {formatInrBanking(access.dailyLimitInr)}
             </div>
+            <div className="mt-1.5 h-1.5 w-full rounded-full bg-muted overflow-hidden">
+              <div className="h-full bg-primary rounded-full transition-all" style={{ width: `${dailyPct}%` }} />
+            </div>
           </Card>
         </div>
+      </div>
+
+      {/* Super-App Quick-Launch Service Tiles */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        {serviceTiles.map((tile) => {
+          const Icon = tile.icon;
+          const isSelected = activeTab === tile.key;
+          return (
+            <button
+              key={tile.key}
+              type="button"
+              disabled={!tile.enabled}
+              onClick={() => tile.enabled && setActiveTab(tile.key)}
+              className={`group text-left rounded-xl border p-3.5 transition-all ${
+                tile.enabled
+                  ? `bg-gradient-to-br ${tile.accent} hover:scale-[1.01] cursor-pointer ${
+                      isSelected ? "ring-2 ring-primary ring-offset-1 ring-offset-background shadow-md" : ""
+                    }`
+                  : "bg-muted/20 border-border/50 opacity-55 cursor-not-allowed"
+              }`}
+            >
+              <div className="flex items-center justify-between mb-2">
+                <div className="p-2 rounded-lg bg-background/60 border border-white/10">
+                  <Icon className="w-4 h-4" />
+                </div>
+                {tile.enabled ? (
+                  <Badge className="text-[10px] bg-background/70 text-foreground border-white/15">
+                    {isSelected ? "Open" : "Active"}
+                  </Badge>
+                ) : (
+                  <Lock className="w-3.5 h-3.5 text-muted-foreground" />
+                )}
+              </div>
+              <div className="font-semibold text-sm text-foreground leading-tight">{tile.label}</div>
+              <div className="text-[11px] text-muted-foreground mt-0.5 truncate">{tile.sub}</div>
+            </button>
+          );
+        })}
       </div>
 
       {/* Enabled Services Tabs */}
@@ -1038,7 +1164,28 @@ export default function MerchantBankingPage() {
               </div>
             </div>
           )}
-          <DialogFooter>
+          <DialogFooter className="gap-2">
+            {hasThermalBridge && receiptTxn && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  try {
+                    const dispatched = window.RasoKartPrinterBridge?.printReceipt?.(
+                      buildThermalReceiptText(receiptTxn),
+                    );
+                    if (dispatched !== true) {
+                      toast.error("Thermal printer unavailable — turn on Bluetooth and grant permission");
+                      return;
+                    }
+                    toast.success("Sent to Bluetooth 58mm thermal printer");
+                  } catch {
+                    toast.error("Thermal printer unavailable — check Bluetooth pairing");
+                  }
+                }}
+              >
+                <Printer className="w-4 h-4 mr-1.5" /> Thermal 58mm Print
+              </Button>
+            )}
             <Button variant="outline" onClick={() => window.print()}>
               <Printer className="w-4 h-4 mr-1.5" /> Print Receipt
             </Button>

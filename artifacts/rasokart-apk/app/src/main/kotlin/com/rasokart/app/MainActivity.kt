@@ -1,7 +1,12 @@
 package com.rasokart.app
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.DownloadManager
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -11,6 +16,8 @@ import android.os.Bundle
 import android.os.Environment
 import android.view.View
 import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
+import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
@@ -28,6 +35,10 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import org.json.JSONArray
+import org.json.JSONObject
+import java.nio.charset.StandardCharsets
+import java.util.UUID
 
 class MainActivity : AppCompatActivity() {
 
@@ -35,6 +46,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var swipeRefresh: SwipeRefreshLayout
     private lateinit var progressBar: ProgressBar
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+
+    // Tracks an in-flight UIDAI RD Service capture request from WebView JS
+    @Volatile
+    private var pendingBioRequestId: String? = null
+
+    // Thread-safe snapshot of the current top-level URL for @JavascriptInterface origin checks
+    @Volatile
+    private var currentPageUrl: String? = null
 
     private val fileChooserLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -44,6 +63,22 @@ class MainActivity : AppCompatActivity() {
                 else null
             )
             filePathCallback = null
+        }
+
+    private val rdCaptureLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val reqId = pendingBioRequestId ?: return@registerForActivityResult
+            pendingBioRequestId = null
+
+            val pidData = result.data?.getStringExtra("PID_DATA")?.trim()
+            if (result.resultCode == RESULT_OK && !pidData.isNullOrEmpty()) {
+                deliverBiometricResult(reqId, pidData, null)
+            } else {
+                val err = result.data?.getStringExtra("DNC")
+                    ?: result.data?.getStringExtra("DNR")
+                    ?: "Fingerprint capture cancelled or RD Service returned no PID data."
+                deliverBiometricResult(reqId, null, err)
+            }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -69,6 +104,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun isTrustedOrigin(rawUrl: String?): Boolean {
+        if (rawUrl.isNullOrBlank()) return false
+        val uri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return false
+        return uri.scheme == "https" && uri.host?.lowercase() in TRUSTED_HOSTS
+    }
+
     private fun clearCacheOnFirstLaunch() {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         if (!prefs.getBoolean(KEY_CACHE_CLEARED, false)) {
@@ -83,6 +124,24 @@ class MainActivity : AppCompatActivity() {
             if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA)
                 != PackageManager.PERMISSION_GRANTED
             ) add(Manifest.permission.CAMERA)
+
+            val hasFineLocation =
+                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                    PackageManager.PERMISSION_GRANTED
+            val hasCoarseLocation =
+                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+                    PackageManager.PERMISSION_GRANTED
+            if (!hasFineLocation || !hasCoarseLocation) {
+                // Android 12+ requires requesting coarse and fine location permissions together
+                add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                add(Manifest.permission.ACCESS_FINE_LOCATION)
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.BLUETOOTH_CONNECT)
+                != PackageManager.PERMISSION_GRANTED
+            ) add(Manifest.permission.BLUETOOTH_CONNECT)
+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(
                     this@MainActivity, Manifest.permission.POST_NOTIFICATIONS
@@ -94,6 +153,191 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun injectNativeBridgeShims(view: WebView, url: String?) {
+        if (!isTrustedOrigin(url)) return
+        val shimJs = """
+            (function() {
+              if (window.__rasokartBridgeInstalled) return;
+              window.__rasokartBridgeInstalled = true;
+              var pending = {};
+              window.__rasokartBioResolve = function(id, xml) {
+                var p = pending[id];
+                if (p) { delete pending[id]; p.resolve(xml); }
+              };
+              window.__rasokartBioReject = function(id, msg) {
+                var p = pending[id];
+                if (p) { delete pending[id]; p.reject(new Error(msg || 'Biometric capture failed')); }
+              };
+              window.RasoKartBiometricBridge = {
+                captureFingerprint: function(pidOptionsXml) {
+                  return new Promise(function(resolve, reject) {
+                    var id = 'bio_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+                    pending[id] = { resolve: resolve, reject: reject };
+                    try {
+                      window.RasoKartAndroidNative.startRdCapture(id, String(pidOptionsXml || ''));
+                    } catch (e) {
+                      delete pending[id];
+                      reject(e);
+                    }
+                  });
+                }
+              };
+              window.RasoKartPrinterBridge = {
+                printReceipt: function(text) {
+                  return window.RasoKartAndroidNative.printBluetoothReceipt(String(text || ''));
+                },
+                listPairedPrinters: function() {
+                  return window.RasoKartAndroidNative.listPairedPrinters();
+                }
+              };
+            })();
+        """.trimIndent()
+        view.evaluateJavascript(shimJs, null)
+    }
+
+    private fun deliverBiometricResult(requestId: String, pidXml: String?, errorMessage: String?) {
+        val safeId = JSONObject.quote(requestId)
+        val js = if (pidXml != null) {
+            "window.__rasokartBioResolve && window.__rasokartBioResolve($safeId, ${JSONObject.quote(pidXml)});"
+        } else {
+            "window.__rasokartBioReject && window.__rasokartBioReject($safeId, ${JSONObject.quote(errorMessage ?: "Biometric capture failed")});"
+        }
+        runOnUiThread {
+            if (isTrustedOrigin(webView.url)) {
+                webView.evaluateJavascript(js, null)
+            }
+        }
+    }
+
+    private inner class AndroidNativeBridge {
+        @JavascriptInterface
+        fun startRdCapture(requestId: String, pidOptionsXml: String) {
+            runOnUiThread {
+                if (!isTrustedOrigin(webView.url)) {
+                    deliverBiometricResult(requestId, null, "Untrusted origin")
+                    return@runOnUiThread
+                }
+                if (pendingBioRequestId != null) {
+                    deliverBiometricResult(requestId, null, "Another fingerprint scan is already in progress.")
+                    return@runOnUiThread
+                }
+                pendingBioRequestId = requestId
+                try {
+                    val intent = Intent(ACTION_UIDAI_CAPTURE).apply {
+                        putExtra("PID_OPTIONS", pidOptionsXml)
+                    }
+                    rdCaptureLauncher.launch(intent)
+                } catch (_: ActivityNotFoundException) {
+                    pendingBioRequestId = null
+                    deliverBiometricResult(
+                        requestId,
+                        null,
+                        "No UIDAI RD Service app found. Install Mantra MFS110 / Morpho L1 / Startek RD Service from Play Store."
+                    )
+                } catch (e: Exception) {
+                    pendingBioRequestId = null
+                    deliverBiometricResult(requestId, null, "RD Service launch error: ${e.message}")
+                }
+            }
+        }
+
+        @JavascriptInterface
+        @SuppressLint("MissingPermission")
+        fun listPairedPrinters(): String {
+            if (!isTrustedOrigin(currentPageUrl)) return "[]"
+            if (!hasBluetoothPermission()) return "[]"
+            val adapter = getBluetoothAdapter() ?: return "[]"
+            val arr = JSONArray()
+            runCatching {
+                adapter.bondedDevices?.forEach { dev ->
+                    arr.put(JSONObject().apply {
+                        put("name", dev.name ?: "Bluetooth Device")
+                        put("address", dev.address ?: "")
+                    })
+                }
+            }
+            return arr.toString()
+        }
+
+        @JavascriptInterface
+        @SuppressLint("MissingPermission")
+        fun printBluetoothReceipt(receiptText: String): Boolean {
+            if (!isTrustedOrigin(currentPageUrl)) return false
+            if (receiptText.isBlank()) return false
+            if (!hasBluetoothPermission()) {
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, "Grant Bluetooth permission to print receipts.", Toast.LENGTH_SHORT).show()
+                }
+                return false
+            }
+            val adapter = getBluetoothAdapter()
+            if (adapter == null || !adapter.isEnabled) {
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, "Turn on Bluetooth and pair your 58mm thermal printer.", Toast.LENGTH_SHORT).show()
+                }
+                return false
+            }
+
+            // Verify origin on main thread before dispatching background print
+            runOnUiThread {
+                if (!isTrustedOrigin(webView.url)) return@runOnUiThread
+                Thread {
+                    val bonded = runCatching { adapter.bondedDevices?.toList().orEmpty() }.getOrDefault(emptyList())
+                    val printer: BluetoothDevice? =
+                        bonded.firstOrNull { d ->
+                            val n = (d.name ?: "").lowercase()
+                            n.contains("print") || n.contains("mtp") || n.contains("pos") || n.contains("rpp") || n.contains("58") || n.contains("thermal")
+                        } ?: bonded.firstOrNull()
+
+                    if (printer == null) {
+                        runOnUiThread {
+                            Toast.makeText(this@MainActivity, "No paired Bluetooth thermal printer found.", Toast.LENGTH_SHORT).show()
+                        }
+                        return@Thread
+                    }
+
+                    val printed = runCatching {
+                        val socket = printer.createRfcommSocketToServiceRecord(SPP_UUID)
+                        socket.use { s ->
+                            s.connect()
+                            val out = s.outputStream
+                            // ESC @ (init printer) + UTF-8 receipt text + feed
+                            out.write(byteArrayOf(0x1B, 0x40))
+                            out.write(receiptText.toByteArray(StandardCharsets.UTF_8))
+                            out.write(byteArrayOf(0x0A, 0x0A, 0x0A))
+                            out.flush()
+                        }
+                        true
+                    }.getOrDefault(false)
+
+                    runOnUiThread {
+                        Toast.makeText(
+                            this@MainActivity,
+                            if (printed) "Receipt printed on ${printer.name ?: "thermal printer"}" else "Could not connect to thermal printer.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }.start()
+            }
+            return true
+        }
+    }
+
+    private fun hasBluetoothPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
+    private fun getBluetoothAdapter(): BluetoothAdapter? {
+        val mgr = getSystemService(BLUETOOTH_SERVICE) as? BluetoothManager
+        return mgr?.adapter
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
         with(webView.settings) {
             javaScriptEnabled        = true
@@ -101,21 +345,27 @@ class MainActivity : AppCompatActivity() {
             databaseEnabled          = true
             allowFileAccess          = true
             allowContentAccess       = true
+            setGeolocationEnabled(true)
             loadsImagesAutomatically = true
             mixedContentMode         = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             cacheMode                = WebSettings.LOAD_DEFAULT
-            userAgentString          = "$userAgentString RasoKartApp/1.0.1"
+            userAgentString          = "$userAgentString RasoKartApp/2.0.0"
         }
+
+        webView.addJavascriptInterface(AndroidNativeBridge(), "RasoKartAndroidNative")
 
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                currentPageUrl            = url
                 progressBar.visibility    = View.VISIBLE
                 swipeRefresh.isRefreshing = false
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
+                currentPageUrl            = url
                 progressBar.visibility    = View.GONE
                 swipeRefresh.isRefreshing = false
+                injectNativeBridgeShims(view, url)
             }
 
             override fun shouldOverrideUrlLoading(
@@ -124,8 +374,7 @@ class MainActivity : AppCompatActivity() {
             ): Boolean {
                 val url = request.url.toString()
                 return when {
-                    url.startsWith("https://rasokart.com") ||
-                    url.startsWith("http://rasokart.com") ||
+                    isTrustedOrigin(url) ||
                     url.startsWith("about:") ||
                     url.startsWith("javascript:") -> false
                     else -> {
@@ -147,16 +396,26 @@ class MainActivity : AppCompatActivity() {
                 return try {
                     fileChooserLauncher.launch(params.createIntent())
                     true
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     filePathCallback = null
                     false
                 }
             }
 
+            override fun onGeolocationPermissionsShowPrompt(
+                origin: String?,
+                callback: GeolocationPermissions.Callback
+            ) {
+                if (isTrustedOrigin(origin)) {
+                    callback.invoke(origin, true, false)
+                } else {
+                    callback.invoke(origin, false, false)
+                }
+            }
+
             override fun onPermissionRequest(request: PermissionRequest) {
-                val trusted = setOf("https://rasokart.com", "https://www.rasokart.com")
                 val allowed = arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
-                if (request.origin.toString() in trusted) {
+                if (isTrustedOrigin(request.origin?.toString())) {
                     val granted = request.resources.filter { it in allowed }.toTypedArray()
                     if (granted.isNotEmpty()) request.grant(granted) else request.deny()
                 } else {
@@ -200,9 +459,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
-        private const val APP_URL           = "https://rasokart.com"
-        private const val PREFS_NAME        = "rasokart_prefs"
-        private const val KEY_CACHE_CLEARED = "cache_cleared_v2"
-        private const val RC_PERMISSIONS    = 100
+        private const val APP_URL              = "https://rasokart.com"
+        private const val PREFS_NAME           = "rasokart_prefs"
+        private const val KEY_CACHE_CLEARED    = "cache_cleared_v3"
+        private const val RC_PERMISSIONS       = 100
+        private const val ACTION_UIDAI_CAPTURE = "in.gov.uidai.rdservice.fp.CAPTURE"
+        private val SPP_UUID: UUID             = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+        private val TRUSTED_HOSTS              = setOf("rasokart.com", "www.rasokart.com", "superadmin.rasokart.com")
     }
 }

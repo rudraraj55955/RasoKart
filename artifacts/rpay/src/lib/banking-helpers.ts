@@ -114,6 +114,8 @@ export interface BankingMerchantAccess {
   dailyLimitInr: string;
   singleTxnLimitInr: string;
   usedTodayInr: string;
+  totalCommissionEarnedInr?: string;
+  successTxnCount?: number;
   outlets?: {
     aepsOutletId: string | null;
     aepsEkycStatus: string;
