@@ -646,7 +646,7 @@ export default function AdminMerchants() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (search) params.set("search", search); else params.delete("search");
-    if (status !== "all") params.set("status", status); else params.delete("status");
+    if (status !== "approved") params.set("status", status); else params.delete("status");
     if (expiryStatus) params.set("expiry", expiryStatus); else params.delete("expiry");
     const qs = params.toString();
     window.history.replaceState(null, "", window.location.pathname + (qs ? `?${qs}` : ""));

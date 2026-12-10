@@ -309,6 +309,7 @@ export default function AdminPlans() {
               tabIndex={0}
               onClick={() => setViewPlan(plan)}
               onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) return;
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
                   setViewPlan(plan);

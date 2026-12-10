@@ -103,7 +103,7 @@ function notifNavTarget(
     return isAdmin ? "/admin/deposits" : "/merchant/transactions";
   }
   if (t.includes("webhook") || t.includes("callback")) {
-    return isAdmin ? "/admin/webhook-logs" : "/merchant/webhooks";
+    return isAdmin ? "/admin/webhook-logs" : "/merchant/webhook";
   }
   if (t.startsWith("plan") || t === "limit_exceeded") {
     return isAdmin ? "/admin/plans" : "/merchant/plan";
