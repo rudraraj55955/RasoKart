@@ -37,24 +37,82 @@ function notifColor(type: string): string {
   return "text-blue-400";
 }
 
-function notifNavTarget(type: string, metadata: unknown): string | null {
-  if (type === "report_schedule_auto_paused_admin" || type === "report_schedule_reenabled_by_merchant") {
-    const meta = metadata as Record<string, unknown> | null;
+function notifNavTarget(
+  type: string,
+  metadata: unknown,
+  isAdmin: boolean,
+  title = "",
+  body = "",
+): string {
+  const meta = (metadata && typeof metadata === "object" ? metadata : null) as Record<string, unknown> | null;
+  const t = (type || "").toLowerCase();
+  const text = `${title} ${body}`.toLowerCase();
+
+  // Explicit target URL in metadata (must be internal path)
+  if (typeof meta?.target === "string" && meta.target.startsWith("/")) {
+    return meta.target;
+  }
+
+  // Reconciliation reports & alerts
+  if (t.includes("recon") || text.includes("reconciliation")) {
+    const runId = meta?.runId ?? meta?.reconciliationRunId;
+    if (isAdmin) return runId != null ? `/admin/reconciliation?run=${runId}` : "/admin/reconciliation";
+    return "/merchant/reports";
+  }
+
+  // Scheduled report alerts
+  if (t === "report_schedule_auto_paused_admin" || t === "report_schedule_reenabled_by_merchant") {
     const merchantId = meta?.merchantId;
     if (merchantId != null) return `/admin/reports?merchantId=${merchantId}`;
     return "/admin/reports";
   }
-  if (type === "scheduled_report_auto_paused" || type === "scheduled_report_failure" || type === "report_schedule_failures_reset") {
-    const meta = metadata as Record<string, unknown> | null;
-    return (meta?.target as string | undefined) ?? "/merchant/reports";
+  if (t === "scheduled_report_auto_paused" || t === "scheduled_report_failure" || t === "report_schedule_failures_reset") {
+    return isAdmin ? "/admin/reports" : "/merchant/reports";
   }
-  if (type === "preference_change_unknown_device") {
-    return "/merchant/security";
+
+  // Security / device / cleanup alerts
+  if (t === "preference_change_unknown_device") {
+    return isAdmin ? "/admin/audit-logs" : "/merchant/security";
   }
-  if (type === "gateway_recovered" || type === "gateway_failover_exhausted" || type === "gateway_chain_exhausted") {
+  if (t.includes("cleanup")) {
+    return isAdmin ? "/admin/data-hygiene" : "/merchant/notifications";
+  }
+  if (t === "gateway_recovered" || t === "gateway_failover_exhausted" || t === "gateway_chain_exhausted") {
     return "/admin/smart-routing?tab=failover";
   }
-  return null;
+
+  // KYC / Merchant onboarding / Verification
+  if (t.includes("kyc") || text.includes("kyc")) {
+    return isAdmin ? "/admin/kyc-review" : "/merchant/verification";
+  }
+  if (t.includes("verif") || text.includes("verification")) {
+    return isAdmin ? "/admin/verifications" : "/merchant/verification";
+  }
+  if (t.includes("merchant") || text.includes("merchant awaiting")) {
+    return isAdmin ? "/admin/merchants?status=pending" : "/merchant/dashboard";
+  }
+
+  // Financial rails (settlements, payouts, deposits, webhooks, plans, banking)
+  if (t.startsWith("settlement") || text.includes("settlement")) {
+    return isAdmin ? "/admin/settlements" : "/merchant/settlements";
+  }
+  if (t.includes("payout") || t.includes("withdraw") || text.includes("payout")) {
+    return isAdmin ? "/admin/payouts" : "/merchant/payouts";
+  }
+  if (t.includes("deposit") || t.includes("upi") || t.includes("payin") || t.includes("ekqr")) {
+    return isAdmin ? "/admin/deposits" : "/merchant/transactions";
+  }
+  if (t.includes("webhook") || t.includes("callback")) {
+    return isAdmin ? "/admin/webhook-logs" : "/merchant/webhooks";
+  }
+  if (t.startsWith("plan") || t === "limit_exceeded") {
+    return isAdmin ? "/admin/plans" : "/merchant/plan";
+  }
+  if (t.includes("banking") || t.includes("aeps") || t.includes("dmt") || t.includes("bbps")) {
+    return isAdmin ? "/admin/banking" : "/merchant/banking";
+  }
+
+  return isAdmin ? "/admin/dashboard" : "/merchant/notifications";
 }
 
 
@@ -279,19 +337,23 @@ export function NotificationBell({ isAdmin = false }: NotificationBellProps) {
     });
   }
 
-  function handleMarkOne(id: number, type: string, metadata: unknown) {
-    const target = notifNavTarget(type, metadata);
+  function handleMarkOne(
+    id: number,
+    type: string,
+    metadata: unknown,
+    title = "",
+    body = "",
+    shouldNavigate = true,
+  ) {
+    const target = shouldNavigate ? notifNavTarget(type, metadata, isAdmin, title, body) : null;
     markOne.mutate({ id }, {
       onSuccess: () => {
         qc.invalidateQueries({ queryKey: ["/api/notifications"] });
         qc.invalidateQueries({ queryKey: getGetNotificationUnreadCountsQueryKey() });
-        if (target) {
-          setOpen(false);
-          navigate(target);
-        }
+        refetch();
       },
     });
-    if (target && !markOne.isPending) {
+    if (target) {
       setOpen(false);
       navigate(target);
     }
@@ -388,14 +450,23 @@ export function NotificationBell({ isAdmin = false }: NotificationBellProps) {
             ) : (
               <ul className="divide-y divide-border/40">
                 {items.map((n) => {
-                  const target = notifNavTarget(n.type, n.metadata);
+                  const target = notifNavTarget(n.type, n.metadata, isAdmin, n.title, n.body);
                   const prefField = !isAdmin ? typeToField(n.type) : null;
                   const isTypeMuted = prefField != null && meRecord ? (meRecord[prefField] === false) : false;
                   return (
                     <li
                       key={n.id}
-                      className={`group flex items-start gap-3 px-4 py-3 transition-opacity ${isTypeMuted ? "opacity-50" : ""} ${!n.isRead && !isTypeMuted ? "bg-primary/5" : ""} ${target ? "cursor-pointer hover:bg-muted/30" : ""}`}
-                      onClick={target ? () => handleMarkOne(n.id, n.type, n.metadata) : undefined}
+                      role="button"
+                      tabIndex={0}
+                      title={`Open ${target}`}
+                      className={`group flex items-start gap-3 px-4 py-3 transition-colors cursor-pointer hover:bg-muted/40 ${isTypeMuted ? "opacity-50" : ""} ${!n.isRead && !isTypeMuted ? "bg-primary/5" : ""}`}
+                      onClick={() => handleMarkOne(n.id, n.type, n.metadata, n.title, n.body, true)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          handleMarkOne(n.id, n.type, n.metadata, n.title, n.body, true);
+                        }
+                      }}
                     >
                       <div className={`mt-0.5 shrink-0 ${notifColor(n.type)}`}>{notifIcon(n.type)}</div>
                       <div className="flex-1 min-w-0">
@@ -459,12 +530,17 @@ export function NotificationBell({ isAdmin = false }: NotificationBellProps) {
                         </p>
                       </div>
                       <div className="flex flex-col items-end gap-1 shrink-0">
-                        {!n.isRead && !target && (
+                        {!n.isRead && (
                           <Button
                             variant="ghost"
                             size="icon"
+                            data-no-touch-expand
+                            title="Mark as read"
                             className="h-6 w-6 text-muted-foreground hover:text-foreground"
-                            onClick={(e) => { e.stopPropagation(); handleMarkOne(n.id, n.type, n.metadata); }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleMarkOne(n.id, n.type, n.metadata, n.title, n.body, false);
+                            }}
                           >
                             <Check className="w-3 h-3" />
                           </Button>

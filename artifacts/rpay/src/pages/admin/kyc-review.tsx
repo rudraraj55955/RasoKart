@@ -13,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -198,7 +197,7 @@ function ReviewHistorySheet({ doc, onClose }: ReviewHistorySheetProps) {
 
 export default function AdminKycReview() {
   const qc = useQueryClient();
-  const [statusFilter, setStatusFilter] = useState("pending");
+  const [statusFilter, setStatusFilter] = useState("approved");
   const [merchantIdFilter, setMerchantIdFilter] = useState("");
   const [reviewDoc, setReviewDoc] = useState<KycDocument | null>(null);
   const [reviewAction, setReviewAction] = useState<"approved" | "rejected" | null>(null);
@@ -255,7 +254,7 @@ export default function AdminKycReview() {
         )}
       </div>
 
-      {/* Filters */}
+      {/* Filters: Approved -> Pending -> Rejected -> All */}
       <div className="flex items-center gap-3 flex-wrap">
         <div className="relative">
           <Search className="absolute left-2.5 top-2.5 w-4 h-4 text-muted-foreground" />
@@ -266,17 +265,29 @@ export default function AdminKycReview() {
             className="pl-8 w-36"
           />
         </div>
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-36">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All</SelectItem>
-            <SelectItem value="pending">Pending</SelectItem>
-            <SelectItem value="approved">Approved</SelectItem>
-            <SelectItem value="rejected">Rejected</SelectItem>
-          </SelectContent>
-        </Select>
+        <div className="flex items-center gap-1 flex-wrap">
+          {(["approved", "pending", "rejected", "all"] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              data-no-touch-expand
+              onClick={() => setStatusFilter(tab)}
+              className={`px-3 py-1.5 rounded-md text-xs sm:text-sm transition-colors border ${
+                statusFilter === tab
+                  ? tab === "approved"
+                    ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                    : tab === "pending"
+                      ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                      : tab === "rejected"
+                        ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
+                        : "bg-primary text-primary-foreground border-primary"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted/50 border-transparent"
+              }`}
+            >
+              {tab === "all" ? "All" : tab.charAt(0).toUpperCase() + tab.slice(1)}
+            </button>
+          ))}
+        </div>
       </div>
 
       <Card>
@@ -291,7 +302,51 @@ export default function AdminKycReview() {
               <p className="text-sm">No documents{statusFilter !== "all" ? ` with status "${statusFilter}"` : ""} found.</p>
             </div>
           ) : (
-            <Table>
+            <>
+              {/* Zero horizontal-scroll cards on narrow/tablet screens */}
+              <div className="lg:hidden divide-y divide-border/50">
+                {docs.map((doc) => (
+                  <div key={doc.id} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-sm">{DOC_TYPE_LABELS[doc.docType] ?? doc.docType}</p>
+                        <p className="text-xs text-muted-foreground font-mono">Merchant #{doc.merchantId}</p>
+                      </div>
+                      {statusBadge(doc.status)}
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <a
+                        href={fileUrl(doc)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-primary hover:underline"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span className="truncate max-w-[180px]">{doc.fileName || "View file"}</span>
+                      </a>
+                      <span>Submitted {format(new Date(doc.createdAt), "dd MMM yyyy")}</span>
+                    </div>
+                    {doc.adminNote && <p className="text-xs text-rose-400">{doc.adminNote}</p>}
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
+                      <Button size="sm" variant="ghost" className="h-7 gap-1 text-muted-foreground" onClick={() => setHistoryDoc(doc)}>
+                        <History className="w-3.5 h-3.5" /> History
+                      </Button>
+                      {doc.status === "pending" && (
+                        <>
+                          <Button size="sm" variant="outline" className="h-7 gap-1 border-emerald-500/30 text-emerald-400" onClick={() => openReview(doc, "approved")}>
+                            <CheckCircle className="w-3.5 h-3.5" /> Approve
+                          </Button>
+                          <Button size="sm" variant="outline" className="h-7 gap-1 border-rose-500/30 text-rose-400" onClick={() => openReview(doc, "rejected")}>
+                            <XCircle className="w-3.5 h-3.5" /> Reject
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden lg:block">
+                <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Merchant</TableHead>
@@ -371,6 +426,8 @@ export default function AdminKycReview() {
                 ))}
               </TableBody>
             </Table>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>

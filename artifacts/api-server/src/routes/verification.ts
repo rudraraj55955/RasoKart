@@ -320,6 +320,23 @@ router.get("/admin/list", requireAdmin, async (req, res) => {
   const pageNum = Math.max(1, parseInt(page) || 1);
   const limitNum = Math.min(100, Math.max(1, parseInt(limit) || 50));
   const offset = (pageNum - 1) * limitNum;
+  const trimmedSearch = (search ?? "").trim();
+
+  const whereClause = and(
+    status && status !== "all" ? eq(merchantVerificationsTable.status, status) : undefined,
+    trimmedSearch
+      ? or(
+          ilike(merchantsTable.businessName, `%${trimmedSearch}%`),
+          ilike(merchantVerificationsTable.ownerName, `%${trimmedSearch}%`),
+          ilike(merchantsTable.email, `%${trimmedSearch}%`),
+          ilike(merchantVerificationsTable.pan, `%${trimmedSearch}%`),
+          ilike(merchantVerificationsTable.mobile, `%${trimmedSearch}%`),
+        )
+      : undefined,
+  );
+
+  const prefixPattern = `${trimmedSearch}%`;
+  const wordPrefixPattern = `% ${trimmedSearch}%`;
 
   const rows = await db
     .select({
@@ -334,38 +351,29 @@ router.get("/admin/list", requireAdmin, async (req, res) => {
     })
     .from(merchantVerificationsTable)
     .innerJoin(merchantsTable, eq(merchantVerificationsTable.merchantId, merchantsTable.id))
-    .where(
-      and(
-        status && status !== "all" ? eq(merchantVerificationsTable.status, status) : undefined,
-        search
-          ? or(
-              ilike(merchantsTable.businessName, `%${search}%`),
-              ilike(merchantsTable.email, `%${search}%`),
-              ilike(merchantVerificationsTable.ownerName, `%${search}%`),
-            )
-          : undefined,
-      )
+    .where(whereClause)
+    .orderBy(
+      ...(trimmedSearch
+        ? [
+            sql`CASE
+              WHEN ${merchantsTable.businessName} ILIKE ${prefixPattern} OR ${merchantVerificationsTable.ownerName} ILIKE ${prefixPattern} THEN 0
+              WHEN ${merchantsTable.businessName} ILIKE ${wordPrefixPattern} OR ${merchantVerificationsTable.ownerName} ILIKE ${wordPrefixPattern} THEN 1
+              ELSE 2
+            END ASC`,
+            sql`LOWER(${merchantsTable.businessName}) ASC`,
+          ]
+        : []),
+      desc(merchantVerificationsTable.updatedAt),
     )
-    .orderBy(desc(merchantVerificationsTable.updatedAt))
     .limit(limitNum)
     .offset(offset);
 
-  // total count
+  // total count (must use identical filter including ownerName / pan / mobile)
   const [{ total }] = await db
     .select({ total: count() })
     .from(merchantVerificationsTable)
     .innerJoin(merchantsTable, eq(merchantVerificationsTable.merchantId, merchantsTable.id))
-    .where(
-      and(
-        status && status !== "all" ? eq(merchantVerificationsTable.status, status) : undefined,
-        search
-          ? or(
-              ilike(merchantsTable.businessName, `%${search}%`),
-              ilike(merchantsTable.email, `%${search}%`),
-            )
-          : undefined,
-      )
-    );
+    .where(whereClause);
 
   res.json({
     data: rows.map((r) => ({
