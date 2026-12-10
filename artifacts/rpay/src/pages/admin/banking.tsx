@@ -87,8 +87,11 @@ export default function AdminBankingPage() {
   const [txnSearch, setTxnSearch] = useState("");
   const [txnServiceFilter, setTxnServiceFilter] = useState("all");
   const [txnStatusFilter, setTxnStatusFilter] = useState("all");
+  const [txnEnvFilter, setTxnEnvFilter] = useState<"all" | "live" | "sandbox">("all");
+  const [statsEnvView, setStatsEnvView] = useState<"live" | "sandbox" | null>(null);
 
-  // Config form state (Super Admin only)
+  // Config form state (Super Admin only) — locked until real config hydrates from server
+  const [configHydrated, setConfigHydrated] = useState(false);
   const [baseUrl, setBaseUrl] = useState("https://partner.codecraftsdigisoft.com");
   const [callbackBaseUrl, setCallbackBaseUrl] = useState("https://rasokart.com");
   const [environment, setEnvironment] = useState<"sandbox" | "live">("sandbox");
@@ -100,6 +103,15 @@ export default function AdminBankingPage() {
   const [dmtEnabled, setDmtEnabled] = useState(false);
   const [aepsEnabled, setAepsEnabled] = useState(false);
   const [detectedIp, setDetectedIp] = useState<string | null>(null);
+
+  // Controlled manual resolution modal (Cancel never triggers any mutation)
+  const [resolveModal, setResolveModal] = useState<{
+    txn: BankingAdminTransaction;
+    targetStatus: "SUCCESS" | "FAILED";
+  } | null>(null);
+  const [resolveBankRrn, setResolveBankRrn] = useState("");
+  const [resolveReason, setResolveReason] = useState("");
+  const [resolveBankConfirmed, setResolveBankConfirmed] = useState(false);
 
   // Merchant limit edit dialog
   const [limitModalMerchant, setLimitModalMerchant] = useState<BankingMerchantRow | null>(null);
@@ -123,7 +135,7 @@ export default function AdminBankingPage() {
   const overviewQuery = useQuery({
     queryKey: ["banking-admin-overview"],
     queryFn: () => bankingFetch<{
-      environment: string;
+      environment: "live" | "sandbox";
       masterEnabled: boolean;
       hasApiKey: boolean;
       stats: {
@@ -136,6 +148,28 @@ export default function AdminBankingPage() {
         totalSurchargeInr: string;
         enabledMerchants: number;
       };
+      statsByEnvironment?: {
+        live: {
+          totalCount: number;
+          successCount: number;
+          pendingCount: number;
+          failedCount: number;
+          successVolumeInr: string;
+          totalCommissionInr: string;
+          totalSurchargeInr: string;
+          enabledMerchants: number;
+        };
+        sandbox: {
+          totalCount: number;
+          successCount: number;
+          pendingCount: number;
+          failedCount: number;
+          successVolumeInr: string;
+          totalCommissionInr: string;
+          totalSurchargeInr: string;
+          enabledMerchants: number;
+        };
+      };
     }>("/admin/overview"),
   });
 
@@ -146,6 +180,10 @@ export default function AdminBankingPage() {
   });
 
   useEffect(() => {
+    if (configQuery.isError) {
+      setConfigHydrated(false);
+      return;
+    }
     const c = configQuery.data?.config;
     if (!c) return;
     setBaseUrl(c.baseUrl);
@@ -157,7 +195,8 @@ export default function AdminBankingPage() {
     setAepsPayoutEnabled(c.aepsPayoutEnabled);
     setDmtEnabled(c.dmtEnabled);
     setAepsEnabled(c.aepsEnabled);
-  }, [configQuery.data]);
+    setConfigHydrated(true);
+  }, [configQuery.data, configQuery.isError]);
 
   const merchantsQuery = useQuery({
     queryKey: ["banking-admin-merchants", merchantSearch],
@@ -175,11 +214,12 @@ export default function AdminBankingPage() {
   });
 
   const txnsQuery = useQuery({
-    queryKey: ["banking-admin-txns", txnServiceFilter, txnStatusFilter, txnSearch],
+    queryKey: ["banking-admin-txns", txnServiceFilter, txnStatusFilter, txnEnvFilter, txnSearch],
     queryFn: () => {
       const qs = new URLSearchParams();
       if (txnServiceFilter !== "all") qs.set("serviceType", txnServiceFilter);
       if (txnStatusFilter !== "all") qs.set("status", txnStatusFilter);
+      if (txnEnvFilter !== "all") qs.set("environment", txnEnvFilter);
       if (txnSearch.trim()) qs.set("search", txnSearch.trim());
       return bankingFetch<{ transactions: BankingAdminTransaction[] }>(`/admin/transactions?${qs.toString()}`);
     },
@@ -324,26 +364,56 @@ export default function AdminBankingPage() {
   });
 
   const manualResolveMutation = useMutation({
-    mutationFn: ({ txnId, targetStatus, bankRrn }: { txnId: string; targetStatus: "SUCCESS" | "FAILED"; bankRrn?: string }) =>
+    mutationFn: ({
+      txnId,
+      targetStatus,
+      bankConfirmed,
+      bankRrn,
+      reason,
+    }: {
+      txnId: string;
+      targetStatus: "SUCCESS" | "FAILED";
+      bankConfirmed: boolean;
+      bankRrn?: string;
+      reason?: string;
+    }) =>
       bankingFetch(`/admin/transactions/${txnId}/manual-resolve`, {
         method: "POST",
-        body: JSON.stringify({ targetStatus, bankRrn }),
+        body: JSON.stringify({ targetStatus, bankConfirmed, bankRrn, reason }),
       }),
     onSuccess: (res: any) => {
       toast.success(res?.message || "Transaction resolved.");
+      setResolveModal(null);
+      setResolveBankRrn("");
+      setResolveReason("");
+      setResolveBankConfirmed(false);
       qc.invalidateQueries({ queryKey: ["banking-admin-txns"] });
       qc.invalidateQueries({ queryKey: ["banking-admin-overview"] });
     },
     onError: (err: Error) => toast.error(err.message),
   });
 
+  const openResolveDialog = (txn: BankingAdminTransaction, targetStatus: "SUCCESS" | "FAILED") => {
+    setResolveBankRrn(txn.providerRefId ?? "");
+    setResolveReason("");
+    setResolveBankConfirmed(false);
+    setResolveModal({ txn, targetStatus });
+  };
+
   const copyText = (val: string, label: string) => {
     navigator.clipboard.writeText(val);
     toast.success(`${label} copied`);
   };
 
-  const stats = overviewQuery.data?.stats;
+  const activeProviderEnv: "live" | "sandbox" =
+    overviewQuery.data?.environment === "live" ? "live" : "sandbox";
+  const selectedStatsEnv: "live" | "sandbox" = statsEnvView ?? activeProviderEnv;
+  const liveStats = overviewQuery.data?.statsByEnvironment?.live;
+  const sandboxStats = overviewQuery.data?.statsByEnvironment?.sandbox;
+  const stats =
+    overviewQuery.data?.statsByEnvironment?.[selectedStatsEnv] ?? overviewQuery.data?.stats;
   const cfg = configQuery.data?.config;
+  const configReady = Boolean(cfg && configHydrated && !configQuery.isLoading && !configQuery.isError);
 
   return (
     <div className="space-y-6">
@@ -383,18 +453,68 @@ export default function AdminBankingPage() {
         </Button>
       </div>
 
+      {/* Separate Live vs Sandbox Report Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-card/50 px-3.5 py-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium text-muted-foreground">Report Scope:</span>
+          <div className="inline-flex rounded-md border border-border/70 bg-background p-0.5">
+            <button
+              type="button"
+              data-no-touch-expand
+              onClick={() => setStatsEnvView("live")}
+              className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                selectedStatsEnv === "live"
+                  ? "bg-emerald-500/20 text-emerald-300"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Live Only ({liveStats?.totalCount ?? 0})
+            </button>
+            <button
+              type="button"
+              data-no-touch-expand
+              onClick={() => setStatsEnvView("sandbox")}
+              className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                selectedStatsEnv === "sandbox"
+                  ? "bg-amber-500/20 text-amber-300"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Sandbox Only ({sandboxStats?.totalCount ?? 0})
+            </button>
+          </div>
+          <Badge
+            variant="outline"
+            className={
+              selectedStatsEnv === "live"
+                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                : "border-amber-500/40 bg-amber-500/10 text-amber-300"
+            }
+          >
+            {selectedStatsEnv === "live"
+              ? "Showing LIVE Production Totals Only"
+              : "Showing SANDBOX Simulator Totals Only (Not Real Money)"}
+          </Badge>
+        </div>
+        <span className="text-[11px] text-muted-foreground">
+          Live: {formatInrBanking(liveStats?.successVolumeInr)} · Sandbox:{" "}
+          {formatInrBanking(sandboxStats?.successVolumeInr)}
+        </span>
+      </div>
+
       {/* Clickable KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card
           className="cursor-pointer hover:border-primary/50 transition-colors"
           onClick={() => {
+            setTxnEnvFilter(selectedStatsEnv);
             setTxnStatusFilter("SUCCESS");
             setActiveTab("transactions");
           }}
         >
           <CardContent className="pt-5">
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Success Volume</span>
+              <span>Success Volume ({selectedStatsEnv.toUpperCase()})</span>
               <Activity className="w-4 h-4 text-emerald-400" />
             </div>
             <div className="text-2xl font-bold mt-2">{formatInrBanking(stats?.successVolumeInr)}</div>
@@ -405,13 +525,14 @@ export default function AdminBankingPage() {
         <Card
           className="cursor-pointer hover:border-amber-500/50 transition-colors"
           onClick={() => {
+            setTxnEnvFilter(selectedStatsEnv);
             setTxnStatusFilter("PENDING");
             setActiveTab("transactions");
           }}
         >
           <CardContent className="pt-5">
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Pending Queue</span>
+              <span>Pending Queue ({selectedStatsEnv.toUpperCase()})</span>
               <Clock className="w-4 h-4 text-amber-400" />
             </div>
             <div className="text-2xl font-bold mt-2">{stats?.pendingCount ?? 0}</div>
@@ -439,7 +560,7 @@ export default function AdminBankingPage() {
         >
           <CardContent className="pt-5">
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Commissions / Fees</span>
+              <span>Commissions / Fees ({selectedStatsEnv.toUpperCase()})</span>
               <Percent className="w-4 h-4 text-violet-400" />
             </div>
             <div className="text-2xl font-bold mt-2">{formatInrBanking(stats?.totalSurchargeInr)}</div>
@@ -635,7 +756,7 @@ export default function AdminBankingPage() {
                   </Button>
                   <Button
                     onClick={() => testConnMutation.mutate()}
-                    disabled={testConnMutation.isPending}
+                    disabled={!configReady || testConnMutation.isPending}
                   >
                     <PlugZap className="w-4 h-4 mr-2" />
                     {testConnMutation.isPending ? "Testing..." : "Test Connection"}
@@ -643,6 +764,28 @@ export default function AdminBankingPage() {
                 </div>
               </CardContent>
             </Card>
+
+            {configQuery.isError && (
+              <div className="p-3.5 rounded-lg border border-rose-500/40 bg-rose-500/10 text-rose-200 text-xs flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
+                  <span>
+                    <strong>Failed to load live provider configuration:</strong>{" "}
+                    {(configQuery.error as Error)?.message || "Could not fetch settings."} Saving is locked to prevent overwriting production settings.
+                  </span>
+                </div>
+                <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => configQuery.refetch()}>
+                  <RefreshCw className="w-3 h-3 mr-1" /> Retry Load
+                </Button>
+              </div>
+            )}
+
+            {!configReady && !configQuery.isError && (
+              <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-200 text-xs flex items-center gap-2">
+                <Clock className="w-4 h-4 shrink-0" />
+                <span>Loading saved provider configuration… Save controls remain locked until loaded.</span>
+              </div>
+            )}
 
             {cfg?.lastTestMessage && (
               <div
@@ -718,10 +861,17 @@ export default function AdminBankingPage() {
 
                   <Button
                     className="w-full"
-                    onClick={() => saveConfigMutation.mutate(undefined)}
-                    disabled={saveConfigMutation.isPending}
+                    onClick={() => {
+                      if (!configReady) return;
+                      saveConfigMutation.mutate(undefined);
+                    }}
+                    disabled={!configReady || saveConfigMutation.isPending}
                   >
-                    {saveConfigMutation.isPending ? "Saving..." : "Save Provider Configuration"}
+                    {saveConfigMutation.isPending
+                      ? "Saving..."
+                      : !configReady
+                        ? "Load Configuration First"
+                        : "Save Provider Configuration"}
                   </Button>
                 </CardContent>
               </Card>
@@ -751,7 +901,7 @@ export default function AdminBankingPage() {
                           <div className="text-sm font-medium">{row.label}</div>
                           <div className="text-xs text-muted-foreground">{row.desc}</div>
                         </div>
-                        <Switch checked={row.val} onCheckedChange={row.set} />
+                        <Switch checked={row.val} onCheckedChange={row.set} disabled={!configReady} />
                       </div>
                     ))}
                   </CardContent>
@@ -799,7 +949,11 @@ export default function AdminBankingPage() {
                           size="sm"
                           variant="ghost"
                           className="text-xs h-7 px-2"
-                          onClick={() => saveConfigMutation.mutate({ regenerateWebhookSecret: true })}
+                          disabled={!configReady || saveConfigMutation.isPending}
+                          onClick={() => {
+                            if (!configReady) return;
+                            saveConfigMutation.mutate({ regenerateWebhookSecret: true });
+                          }}
                         >
                           <RefreshCw className="w-3 h-3 mr-1" /> Rotate Webhook Secret Token
                         </Button>
@@ -920,6 +1074,19 @@ export default function AdminBankingPage() {
                       <SelectItem value="aeps">AEPS</SelectItem>
                     </SelectContent>
                   </Select>
+                  <Select
+                    value={txnEnvFilter}
+                    onValueChange={(v) => setTxnEnvFilter(v as "all" | "live" | "sandbox")}
+                  >
+                    <SelectTrigger className="w-32 h-9">
+                      <SelectValue placeholder="Env" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Env</SelectItem>
+                      <SelectItem value="live">Live Only</SelectItem>
+                      <SelectItem value="sandbox">Sandbox Only</SelectItem>
+                    </SelectContent>
+                  </Select>
                   <Select value={txnStatusFilter} onValueChange={setTxnStatusFilter}>
                     <SelectTrigger className="w-32 h-9">
                       <SelectValue placeholder="Status" />
@@ -993,10 +1160,7 @@ export default function AdminBankingPage() {
                                   variant="outline"
                                   className="h-7 text-xs text-emerald-400"
                                   disabled={manualResolveMutation.isPending}
-                                  onClick={() => {
-                                    const rrn = window.prompt("Enter verified Bank RRN / UTR (optional):") ?? undefined;
-                                    manualResolveMutation.mutate({ txnId: t.txnId, targetStatus: "SUCCESS", bankRrn: rrn });
-                                  }}
+                                  onClick={() => openResolveDialog(t, "SUCCESS")}
                                 >
                                   Success
                                 </Button>
@@ -1005,10 +1169,7 @@ export default function AdminBankingPage() {
                                   variant="outline"
                                   className="h-7 text-xs text-rose-400"
                                   disabled={manualResolveMutation.isPending}
-                                  onClick={() => {
-                                    if (!window.confirm(`Mark ${t.txnId} FAILED and refund merchant if debited?`)) return;
-                                    manualResolveMutation.mutate({ txnId: t.txnId, targetStatus: "FAILED" });
-                                  }}
+                                  onClick={() => openResolveDialog(t, "FAILED")}
                                 >
                                   Fail/Refund
                                 </Button>
@@ -1046,6 +1207,156 @@ export default function AdminBankingPage() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Controlled Manual Resolution Dialog (Cancel never mutates; requires bank proof) */}
+      <Dialog
+        open={Boolean(resolveModal)}
+        onOpenChange={(open) => {
+          if (!open && !manualResolveMutation.isPending) {
+            setResolveModal(null);
+            setResolveBankRrn("");
+            setResolveReason("");
+            setResolveBankConfirmed(false);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {resolveModal?.targetStatus === "SUCCESS"
+                ? "Confirm Bank-Verified SUCCESS"
+                : "Confirm Bank-Verified FAIL / REFUND"}
+            </DialogTitle>
+            <DialogDescription>
+              {resolveModal?.targetStatus === "SUCCESS"
+                ? "Only mark SUCCESS after verifying final bank settlement in the provider/bank portal. Clicking Cancel makes zero changes."
+                : "Only mark FAILED/REFUNDED after verifying the bank did NOT settle this transfer. Clicking Cancel makes zero changes."}
+            </DialogDescription>
+          </DialogHeader>
+          {resolveModal && (
+            <div className="space-y-4 py-2 text-sm">
+              <div className="rounded-lg border border-border/70 bg-muted/30 p-3 space-y-1 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Txn ID</span>
+                  <span className="font-mono font-semibold">{resolveModal.txn.txnId}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Environment</span>
+                  <Badge
+                    variant="outline"
+                    className={
+                      resolveModal.txn.environment === "live"
+                        ? "border-emerald-500/40 text-emerald-300"
+                        : "border-amber-500/40 text-amber-300"
+                    }
+                  >
+                    {resolveModal.txn.environment.toUpperCase()}
+                  </Badge>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Service &amp; Merchant</span>
+                  <span>
+                    {serviceDisplayName(resolveModal.txn.serviceType)} · {resolveModal.txn.merchantName}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Amount</span>
+                  <span className="font-semibold">{formatInrBanking(resolveModal.txn.amountInr)}</span>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>
+                  Verified Bank RRN / UTR{" "}
+                  {resolveModal.targetStatus === "SUCCESS" ? (
+                    <span className="text-rose-400">* (required, min 6 chars)</span>
+                  ) : (
+                    <span className="text-muted-foreground">(optional)</span>
+                  )}
+                </Label>
+                <Input
+                  value={resolveBankRrn}
+                  onChange={(e) => setResolveBankRrn(e.target.value)}
+                  placeholder="e.g. 434512987654"
+                  className="font-mono"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>
+                  Bank Confirmation / Dispute Note{" "}
+                  {resolveModal.targetStatus === "FAILED" ? (
+                    <span className="text-rose-400">* (required, min 8 chars)</span>
+                  ) : (
+                    <span className="text-muted-foreground">(optional)</span>
+                  )}
+                </Label>
+                <Input
+                  value={resolveReason}
+                  onChange={(e) => setResolveReason(e.target.value)}
+                  placeholder={
+                    resolveModal.targetStatus === "SUCCESS"
+                      ? "Confirmed settled in CodeCrafts / bank statement"
+                      : "Confirmed failed/reversed in bank portal (Ref #...)"
+                  }
+                />
+              </div>
+
+              <label className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={resolveBankConfirmed}
+                  onChange={(e) => setResolveBankConfirmed(e.target.checked)}
+                  className="mt-0.5"
+                />
+                <span>
+                  I have explicitly verified the final status directly in the Bank / Provider Portal and accept this irreversible wallet settlement.
+                </span>
+              </label>
+            </div>
+          )}
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={manualResolveMutation.isPending}
+              onClick={() => {
+                setResolveModal(null);
+                setResolveBankRrn("");
+                setResolveReason("");
+                setResolveBankConfirmed(false);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant={resolveModal?.targetStatus === "FAILED" ? "destructive" : "default"}
+              disabled={
+                manualResolveMutation.isPending ||
+                !resolveModal ||
+                !resolveBankConfirmed ||
+                (resolveModal.targetStatus === "SUCCESS" && resolveBankRrn.trim().length < 6) ||
+                (resolveModal.targetStatus === "FAILED" && resolveReason.trim().length < 8)
+              }
+              onClick={() => {
+                if (!resolveModal || !resolveBankConfirmed) return;
+                manualResolveMutation.mutate({
+                  txnId: resolveModal.txn.txnId,
+                  targetStatus: resolveModal.targetStatus,
+                  bankConfirmed: true,
+                  bankRrn: resolveBankRrn.trim() || undefined,
+                  reason: resolveReason.trim() || undefined,
+                });
+              }}
+            >
+              {manualResolveMutation.isPending
+                ? "Processing..."
+                : resolveModal?.targetStatus === "SUCCESS"
+                  ? "Confirm Verified SUCCESS"
+                  : "Confirm Verified FAIL / REFUND"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Edit Merchant Limits Dialog */}
       <Dialog open={Boolean(limitModalMerchant)} onOpenChange={(open) => !open && setLimitModalMerchant(null)}>
