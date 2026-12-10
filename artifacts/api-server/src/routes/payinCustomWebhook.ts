@@ -157,6 +157,7 @@ router.post("/:providerKey", async (req, res) => {
       return;
     }
 
+    const paidAmount = amountCheck.normalizedAmount;
     const depositAmt = amountCheck.numericAmount;
 
     const creditResult = await db.transaction(async (trx) => {
