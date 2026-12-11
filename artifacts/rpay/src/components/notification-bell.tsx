@@ -3,6 +3,7 @@ import { useListNotifications, useMarkAllNotificationsRead, useMarkNotificationR
 import { Bell, BellOff, Check, CheckCheck, CreditCard, Zap, AlertCircle, Megaphone, BarChart3, ShieldAlert, Mail, ShieldCheck, Settings2, ChevronDown, ChevronUp, VolumeX, CheckCircle2, WifiOff, Clock } from "lucide-react";
 import { IN_APP_NOTIF_FIELDS, IN_APP_NOTIF_LABELS, typeToField } from "@/lib/notification-categories";
 import type { InAppNotifField } from "@/lib/notification-categories";
+import { notifNavTarget } from "@/lib/notification-nav";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
@@ -36,85 +37,6 @@ function notifColor(type: string): string {
   if (type === "gateway_failover_exhausted") return "text-amber-400";
   return "text-blue-400";
 }
-
-function notifNavTarget(
-  type: string,
-  metadata: unknown,
-  isAdmin: boolean,
-  title = "",
-  body = "",
-): string {
-  const meta = (metadata && typeof metadata === "object" ? metadata : null) as Record<string, unknown> | null;
-  const t = (type || "").toLowerCase();
-  const text = `${title} ${body}`.toLowerCase();
-
-  // Explicit target URL in metadata (must be internal path)
-  if (typeof meta?.target === "string" && meta.target.startsWith("/")) {
-    return meta.target;
-  }
-
-  // Reconciliation reports & alerts
-  if (t.includes("recon") || text.includes("reconciliation")) {
-    const runId = meta?.runId ?? meta?.reconciliationRunId;
-    if (isAdmin) return runId != null ? `/admin/reconciliation?run=${runId}` : "/admin/reconciliation";
-    return "/merchant/reports";
-  }
-
-  // Scheduled report alerts
-  if (t === "report_schedule_auto_paused_admin" || t === "report_schedule_reenabled_by_merchant") {
-    const merchantId = meta?.merchantId;
-    if (merchantId != null) return `/admin/reports?merchantId=${merchantId}`;
-    return "/admin/reports";
-  }
-  if (t === "scheduled_report_auto_paused" || t === "scheduled_report_failure" || t === "report_schedule_failures_reset") {
-    return isAdmin ? "/admin/reports" : "/merchant/reports";
-  }
-
-  // Security / device / cleanup alerts
-  if (t === "preference_change_unknown_device") {
-    return isAdmin ? "/admin/audit-logs" : "/merchant/security";
-  }
-  if (t.includes("cleanup")) {
-    return isAdmin ? "/admin/data-hygiene" : "/merchant/notifications";
-  }
-  if (t === "gateway_recovered" || t === "gateway_failover_exhausted" || t === "gateway_chain_exhausted") {
-    return "/admin/smart-routing?tab=failover";
-  }
-
-  // KYC / Merchant onboarding / Verification
-  if (t.includes("kyc") || text.includes("kyc")) {
-    return isAdmin ? "/admin/kyc-review" : "/merchant/verification";
-  }
-  if (t.includes("verif") || text.includes("verification")) {
-    return isAdmin ? "/admin/verifications" : "/merchant/verification";
-  }
-  if (t.includes("merchant") || text.includes("merchant awaiting")) {
-    return isAdmin ? "/admin/merchants?status=pending" : "/merchant/dashboard";
-  }
-
-  // Financial rails (settlements, payouts, deposits, webhooks, plans, banking)
-  if (t.startsWith("settlement") || text.includes("settlement")) {
-    return isAdmin ? "/admin/settlements" : "/merchant/settlements";
-  }
-  if (t.includes("payout") || t.includes("withdraw") || text.includes("payout")) {
-    return isAdmin ? "/admin/payouts" : "/merchant/payouts";
-  }
-  if (t.includes("deposit") || t.includes("upi") || t.includes("payin") || t.includes("ekqr")) {
-    return isAdmin ? "/admin/deposits" : "/merchant/transactions";
-  }
-  if (t.includes("webhook") || t.includes("callback")) {
-    return isAdmin ? "/admin/webhook-logs" : "/merchant/webhook";
-  }
-  if (t.startsWith("plan") || t === "limit_exceeded") {
-    return isAdmin ? "/admin/plans" : "/merchant/plan";
-  }
-  if (t.includes("banking") || t.includes("aeps") || t.includes("dmt") || t.includes("bbps")) {
-    return isAdmin ? "/admin/banking" : "/merchant/banking";
-  }
-
-  return isAdmin ? "/admin/dashboard" : "/merchant/notifications";
-}
-
 
 function countMutedInAppTypes(me: Record<string, unknown> | null | undefined): number {
   if (!me) return 0;
