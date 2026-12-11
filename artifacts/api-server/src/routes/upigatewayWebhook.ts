@@ -20,6 +20,7 @@ import {
 } from "@workspace/db";
 import { eq, and, ne, sql } from "drizzle-orm";
 import { logger } from "../lib/logger";
+import { verifyPayinAmountMatch } from "../helpers/payinAmountGuard";
 import { verifyUpigatewayWebhookSignature } from "../helpers/upigatewayPayin";
 
 const router = Router();
@@ -128,7 +129,38 @@ router.post("/", async (req, res) => {
 
     localOrderId = order.id;
     const merchantId = order.merchantId;
-    const depositAmt = Number(amount ?? order.amount ?? 0);
+
+    // ── Fail-closed amount verification: NEVER mark PAID or credit on mismatch ──
+    const amountCheck = verifyPayinAmountMatch(amount, order.amount);
+    if (!amountCheck.ok) {
+      logger.error(
+        {
+          client_txn_id,
+          localOrderId,
+          merchantId,
+          receivedAmount: amount ?? null,
+          expectedOrderAmount: order.amount ?? null,
+          reason: amountCheck.errorMessage,
+        },
+        "upigateway webhook REJECTED: payment amount mismatch — order NOT marked PAID",
+      );
+      processingResult = "error";
+      errorMessage = amountCheck.errorMessage;
+      await insertLog({
+        client_txn_id,
+        localOrderId,
+        merchantId,
+        status: status ?? null,
+        amount: amount ?? null,
+        rawPayload,
+        processingResult,
+        errorMessage,
+        signatureVerified: !!webhookSecret,
+      });
+      return;
+    }
+
+    const depositAmt = amountCheck.numericAmount;
     const utr = upi_txn_id || txn_id || `UGPAYIN${client_txn_id}`;
 
     // ── Atomic idempotent credit ──────────────────────────────────────────────
