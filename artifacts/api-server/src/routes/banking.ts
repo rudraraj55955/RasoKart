@@ -49,7 +49,7 @@ import {
   settleBankingTransactionStatus,
 } from "../services/bankingSettlement";
 import { logger } from "../lib/logger";
-import { validateManualBankingResolution } from "../helpers/bankingManualResolveGuard";
+import { executeManualBankingResolution } from "../helpers/bankingManualResolveGuard";
 
 const router: IRouter = Router();
 router.use(requireAuth);
@@ -842,66 +842,51 @@ router.post("/admin/transactions/:txnId/manual-resolve", requireSuperAdmin, asyn
     const user = (req as any).user as { id: number; email?: string };
     const txnId = String(req.params["txnId"] ?? "").trim();
 
-    const validation = validateManualBankingResolution({
-      targetStatus: req.body?.targetStatus,
-      bankConfirmed: req.body?.bankConfirmed,
-      bankRrn: req.body?.bankRrn,
-      reason: req.body?.reason,
-    });
-    if (!validation.ok) {
-      res.status(400).json({ error: validation.error });
-      return;
-    }
-
-    const { targetStatus, bankRrn, reason } = validation;
-
-    const [existing] = await db
-      .select()
-      .from(bankingTransactionsTable)
-      .where(eq(bankingTransactionsTable.txnId, txnId))
-      .limit(1);
-    if (!existing) {
-      res.status(404).json({ error: "Transaction not found" });
-      return;
-    }
-    if (existing.status !== "PENDING") {
-      res.status(409).json({ error: `Transaction is already finalized (${existing.status})` });
-      return;
-    }
-
-    const settled =
-      existing.serviceType === "aeps" && existing.subType === "cw"
-        ? await settleAepsCashWithdrawalStatus({
-            txnId: existing.txnId,
-            targetStatus,
-            providerRefId: bankRrn,
-            statusMessage: reason,
-          })
-        : await settleBankingTransactionStatus({
-            txnId: existing.txnId,
-            targetStatus,
-            providerRefId: bankRrn,
-            statusMessage: reason,
+    const result = await executeManualBankingResolution(
+      txnId,
+      {
+        targetStatus: req.body?.targetStatus,
+        bankConfirmed: req.body?.bankConfirmed,
+        bankRrn: req.body?.bankRrn,
+        reason: req.body?.reason,
+      },
+      {
+        findByTxnId: async (id) => {
+          const [row] = await db
+            .select({
+              id: bankingTransactionsTable.id,
+              txnId: bankingTransactionsTable.txnId,
+              serviceType: bankingTransactionsTable.serviceType,
+              subType: bankingTransactionsTable.subType,
+              environment: bankingTransactionsTable.environment,
+              status: bankingTransactionsTable.status,
+            })
+            .from(bankingTransactionsTable)
+            .where(eq(bankingTransactionsTable.txnId, id))
+            .limit(1);
+          return row ?? null;
+        },
+        settleAepsCashWithdrawal: (params) => settleAepsCashWithdrawalStatus(params),
+        settleDmt: (params) => settleBankingTransactionStatus(params),
+        writeAuditLog: async ({ targetId, details }) => {
+          await db.insert(auditLogsTable).values({
+            adminId: user.id,
+            adminEmail: user.email || "superadmin",
+            action: "banking_txn_manual_resolved",
+            targetType: "banking_transaction",
+            targetId,
+            details: JSON.stringify(details),
           });
+        },
+      },
+    );
 
-    await db.insert(auditLogsTable).values({
-      adminId: user.id,
-      adminEmail: user.email || "superadmin",
-      action: "banking_txn_manual_resolved",
-      targetType: "banking_transaction",
-      targetId: existing.id,
-      details: JSON.stringify({
-        txnId,
-        environment: existing.environment,
-        serviceType: existing.serviceType,
-        targetStatus,
-        bankConfirmed: true,
-        bankRrn,
-        reason,
-      }),
-    });
+    if (!result.ok) {
+      res.status(result.statusCode).json({ error: result.error });
+      return;
+    }
 
-    res.json({ ok: true, message: `Transaction marked ${settled?.status ?? targetStatus}`, transaction: settled });
+    res.json({ ok: true, message: result.message, transaction: result.transaction });
   } catch (err) {
     logger.error({ err }, "banking_admin_manual_resolve_error");
     res.status(500).json({ error: "Manual resolution failed" });

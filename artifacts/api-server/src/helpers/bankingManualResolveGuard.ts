@@ -1,11 +1,15 @@
 /**
- * Fail-closed validation guard for Super Admin manual resolution of PENDING
- * banking transactions (especially DMT transfers and AEPS Cash Withdrawals,
- * which lack an upstream automated status_check endpoint).
+ * Fail-closed validation & execution guard for Super Admin manual resolution
+ * of PENDING banking transactions.
  *
- * Ensures a pending transaction can NEVER be marked SUCCESS (crediting AEPS CW)
- * or FAILED/REFUNDED (refunding DMT debit) without explicit bank/provider
- * verification proof recorded for the audit trail.
+ * Strict policy:
+ * 1. ONLY `dmt` and `aeps` Cash Withdrawal (`subType === "cw"`) are eligible
+ *    for manual resolution (all other services have automated upstream
+ *    status_check / reconcile APIs).
+ * 2. Requires explicit `bankConfirmed === true` plus verified Bank RRN / UTR
+ *    (for SUCCESS) or bank failure/reversal confirmation note (for FAILED).
+ * 3. Rejects non-PENDING transactions (`409 Conflict`) so replaying the same
+ *    manual resolution NEVER creates a duplicate credit or duplicate refund.
  */
 
 export interface ManualBankingResolveInput {
@@ -27,6 +31,17 @@ export type ManualBankingResolveValidation =
       ok: false;
       error: string;
     };
+
+export function isManualResolveEligibleService(
+  serviceType: unknown,
+  subType: unknown,
+): boolean {
+  const svc = String(serviceType ?? "").trim().toLowerCase();
+  const sub = String(subType ?? "").trim().toLowerCase();
+  if (svc === "dmt") return true;
+  if (svc === "aeps" && sub === "cw") return true;
+  return false;
+}
 
 export function validateManualBankingResolution(
   input: ManualBankingResolveInput,
@@ -78,5 +93,119 @@ export function validateManualBankingResolution(
     bankConfirmed: true,
     bankRrn: bankRrn || undefined,
     reason,
+  };
+}
+
+export interface ManualResolveTxnSnapshot {
+  id: number;
+  txnId: string;
+  serviceType: string;
+  subType: string;
+  environment: string;
+  status: string;
+}
+
+export interface ManualResolveDeps<TSettled extends { status: string }> {
+  findByTxnId: (txnId: string) => Promise<ManualResolveTxnSnapshot | null>;
+  settleAepsCashWithdrawal: (params: {
+    txnId: string;
+    targetStatus: "SUCCESS" | "FAILED";
+    providerRefId?: string;
+    statusMessage: string;
+  }) => Promise<TSettled | null>;
+  settleDmt: (params: {
+    txnId: string;
+    targetStatus: "SUCCESS" | "FAILED";
+    providerRefId?: string;
+    statusMessage: string;
+  }) => Promise<TSettled | null>;
+  writeAuditLog: (entry: {
+    targetId: number;
+    details: Record<string, unknown>;
+  }) => Promise<void>;
+}
+
+export type ManualResolveExecutionResult<TSettled> =
+  | { ok: true; statusCode: 200; message: string; transaction: TSettled | null }
+  | { ok: false; statusCode: 400 | 404 | 409; error: string };
+
+/**
+ * Shared server-side manual resolution orchestrator used by
+ * `POST /api/banking/admin/transactions/:txnId/manual-resolve`.
+ */
+export async function executeManualBankingResolution<TSettled extends { status: string }>(
+  txnId: string,
+  body: ManualBankingResolveInput,
+  deps: ManualResolveDeps<TSettled>,
+): Promise<ManualResolveExecutionResult<TSettled>> {
+  const validation = validateManualBankingResolution(body);
+  if (!validation.ok) {
+    return { ok: false, statusCode: 400, error: validation.error };
+  }
+
+  const existing = await deps.findByTxnId(txnId);
+  if (!existing) {
+    return { ok: false, statusCode: 404, error: "Transaction not found" };
+  }
+
+  if (!isManualResolveEligibleService(existing.serviceType, existing.subType)) {
+    return {
+      ok: false,
+      statusCode: 400,
+      error: `Manual resolution is restricted to DMT and AEPS Cash Withdrawal transactions (received ${existing.serviceType}/${existing.subType}). Use automated reconcile instead.`,
+    };
+  }
+
+  if (existing.status !== "PENDING") {
+    return {
+      ok: false,
+      statusCode: 409,
+      error: `Transaction is already finalized (${existing.status})`,
+    };
+  }
+
+  const { targetStatus, bankRrn, reason } = validation;
+  const settled =
+    existing.serviceType === "aeps" && existing.subType === "cw"
+      ? await deps.settleAepsCashWithdrawal({
+          txnId: existing.txnId,
+          targetStatus,
+          providerRefId: bankRrn,
+          statusMessage: reason,
+        })
+      : await deps.settleDmt({
+          txnId: existing.txnId,
+          targetStatus,
+          providerRefId: bankRrn,
+          statusMessage: reason,
+        });
+
+  if (!settled || settled.status === "PENDING") {
+    return {
+      ok: false,
+      statusCode: 409,
+      error: "Transaction was already finalized concurrently; no duplicate settlement applied.",
+    };
+  }
+
+  await deps.writeAuditLog({
+    targetId: existing.id,
+    details: {
+      txnId: existing.txnId,
+      environment: existing.environment,
+      serviceType: existing.serviceType,
+      subType: existing.subType,
+      targetStatus,
+      bankConfirmed: true,
+      bankRrn,
+      reason,
+    },
+  });
+
+  return {
+    ok: true,
+    statusCode: 200,
+    message: `Transaction marked ${settled.status}`,
+    transaction: settled,
   };
 }

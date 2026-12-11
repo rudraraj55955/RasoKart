@@ -63,6 +63,11 @@ import {
   type BankingMerchantRow,
   type BankingServiceType,
 } from "@/lib/banking-helpers";
+import {
+  canSubmitManualResolve,
+  handleManualResolveDialogAction,
+  isEligibleForManualResolveUi,
+} from "@/lib/banking-manual-resolve";
 
 function statusBadge(status: string) {
   switch (status) {
@@ -1152,7 +1157,7 @@ export default function AdminBankingPage() {
                       </TableCell>
                       <TableCell className="text-right">
                         {t.status === "PENDING" ? (
-                          t.serviceType === "dmt" || t.serviceType === "aeps" ? (
+                          isEligibleForManualResolveUi(t.serviceType, t.subType) ? (
                             isSuperAdmin ? (
                               <div className="flex justify-end gap-1">
                                 <Button
@@ -1319,34 +1324,73 @@ export default function AdminBankingPage() {
             <Button
               variant="outline"
               disabled={manualResolveMutation.isPending}
-              onClick={() => {
-                setResolveModal(null);
-                setResolveBankRrn("");
-                setResolveReason("");
-                setResolveBankConfirmed(false);
-              }}
+              onClick={() =>
+                handleManualResolveDialogAction(
+                  "cancel",
+                  resolveModal
+                    ? {
+                        txnId: resolveModal.txn.txnId,
+                        targetStatus: resolveModal.targetStatus,
+                        bankConfirmed: resolveBankConfirmed,
+                        bankRrn: resolveBankRrn,
+                        reason: resolveReason,
+                        isPending: manualResolveMutation.isPending,
+                      }
+                    : null,
+                  {
+                    onMutate: (payload) => manualResolveMutation.mutate(payload),
+                    onCloseAndReset: () => {
+                      setResolveModal(null);
+                      setResolveBankRrn("");
+                      setResolveReason("");
+                      setResolveBankConfirmed(false);
+                    },
+                  },
+                )
+              }
             >
               Cancel
             </Button>
             <Button
               variant={resolveModal?.targetStatus === "FAILED" ? "destructive" : "default"}
               disabled={
-                manualResolveMutation.isPending ||
-                !resolveModal ||
-                !resolveBankConfirmed ||
-                (resolveModal.targetStatus === "SUCCESS" && resolveBankRrn.trim().length < 6) ||
-                (resolveModal.targetStatus === "FAILED" && resolveReason.trim().length < 8)
+                !canSubmitManualResolve(
+                  resolveModal
+                    ? {
+                        txnId: resolveModal.txn.txnId,
+                        targetStatus: resolveModal.targetStatus,
+                        bankConfirmed: resolveBankConfirmed,
+                        bankRrn: resolveBankRrn,
+                        reason: resolveReason,
+                        isPending: manualResolveMutation.isPending,
+                      }
+                    : null,
+                )
               }
-              onClick={() => {
-                if (!resolveModal || !resolveBankConfirmed) return;
-                manualResolveMutation.mutate({
-                  txnId: resolveModal.txn.txnId,
-                  targetStatus: resolveModal.targetStatus,
-                  bankConfirmed: true,
-                  bankRrn: resolveBankRrn.trim() || undefined,
-                  reason: resolveReason.trim() || undefined,
-                });
-              }}
+              onClick={() =>
+                handleManualResolveDialogAction(
+                  "confirm",
+                  resolveModal
+                    ? {
+                        txnId: resolveModal.txn.txnId,
+                        targetStatus: resolveModal.targetStatus,
+                        bankConfirmed: resolveBankConfirmed,
+                        bankRrn: resolveBankRrn,
+                        reason: resolveReason,
+                        isPending: manualResolveMutation.isPending,
+                      }
+                    : null,
+                  {
+                    onMutate: (payload) => manualResolveMutation.mutate(payload),
+                    onCloseAndReset: () => {
+                      setResolveModal(null);
+                      setResolveBankRrn("");
+                      setResolveReason("");
+                      setResolveBankConfirmed(false);
+                    },
+                  },
+                )
+              }
             >
               {manualResolveMutation.isPending
                 ? "Processing..."
