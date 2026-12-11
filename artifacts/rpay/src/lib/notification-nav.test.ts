@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { notifNavTarget } from "./notification-nav";
 
 describe("notifNavTarget — verified registered Admin & Merchant notification routes", () => {
-  it("routes verification notifications to /admin/merchant-verifications (not /admin/verifications)", () => {
+  it("routes verification notifications to /admin/merchant-verifications (even when body mentions KYC)", () => {
     assert.equal(
-      notifNavTarget("verification_submitted", null, true, "New verification application", ""),
+      notifNavTarget("verification_submitted", null, true, "New verification application", "Verify merchant KYC application"),
       "/admin/merchant-verifications",
     );
     assert.equal(

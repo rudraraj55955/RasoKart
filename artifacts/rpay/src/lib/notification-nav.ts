@@ -51,11 +51,19 @@ export function notifNavTarget(
   }
 
   // KYC / Merchant onboarding / Verification
-  if (t.includes("kyc") || text.includes("kyc")) {
+  // Check explicit notification `type` before free-text `title`/`body` so a
+  // verification notification mentioning "KYC application" still opens /admin/merchant-verifications.
+  if (t.includes("verif")) {
+    return isAdmin ? "/admin/merchant-verifications" : "/merchant/verification";
+  }
+  if (t.includes("kyc")) {
     return isAdmin ? "/admin/kyc-review" : "/merchant/verification";
   }
-  if (t.includes("verif") || text.includes("verification")) {
+  if (text.includes("verification")) {
     return isAdmin ? "/admin/merchant-verifications" : "/merchant/verification";
+  }
+  if (text.includes("kyc")) {
+    return isAdmin ? "/admin/kyc-review" : "/merchant/verification";
   }
   if (t.includes("merchant") || text.includes("merchant awaiting")) {
     return isAdmin ? "/admin/merchants?status=pending" : "/merchant/dashboard";
