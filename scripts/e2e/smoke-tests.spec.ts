@@ -258,19 +258,8 @@ test("Admin mobile UX – visible logo, clickable notifications & KPIs, Approved
   const errors: string[] = [];
   page.on("pageerror", (err) => errors.push(err.message));
 
-  // 1. Admin Dashboard on mobile: logo gradients must be unique (not hidden-sidebar duplicate)
-  await page.goto(`${BASE}/admin/dashboard`);
-  await expect(page).toHaveURL(`${BASE}/admin/dashboard`, { timeout: 15_000 });
-  await expect(page.getByText("Total Deposits")).toBeVisible({ timeout: 15_000 });
-
-  const gradientIds = await page.locator('svg[aria-label="RasoKart Logo"] linearGradient').evaluateAll((els) =>
-    els.map((el) => el.getAttribute("id")).filter(Boolean),
-  );
-  expect(gradientIds.length).toBeGreaterThanOrEqual(2);
-  expect(new Set(gradientIds).size).toBe(gradientIds.length);
-
-  // 2. Notification bell opens popover cleanly on mobile & clicking a verification notification opens /admin/merchant-verifications
-  await page.route("**/api/notifications", async (route) => {
+  // Intercept notification list before first navigation (matches with or without query params like ?limit=20)
+  await page.route(/\/api\/notifications(\?.*)?$/, async (route) => {
     if (route.request().method() === "GET") {
       await route.fulfill({
         status: 200,
@@ -294,13 +283,22 @@ test("Admin mobile UX – visible logo, clickable notifications & KPIs, Approved
     }
     await route.continue();
   });
-  await page.route("**/api/notifications/999001/read", async (route) => {
+  await page.route(/\/api\/notifications\/999001\/read$/, async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
   });
 
-  // Reload once so the bell picks up the verification notification cleanly
-  await page.reload();
+  // 1. Admin Dashboard on mobile: logo gradients must be unique (not hidden-sidebar duplicate)
+  await page.goto(`${BASE}/admin/dashboard`);
+  await expect(page).toHaveURL(`${BASE}/admin/dashboard`, { timeout: 15_000 });
   await expect(page.getByText("Total Deposits")).toBeVisible({ timeout: 15_000 });
+
+  const gradientIds = await page.locator('svg[aria-label="RasoKart Logo"] linearGradient').evaluateAll((els) =>
+    els.map((el) => el.getAttribute("id")).filter(Boolean),
+  );
+  expect(gradientIds.length).toBeGreaterThanOrEqual(2);
+  expect(new Set(gradientIds).size).toBe(gradientIds.length);
+
+  // 2. Notification bell opens popover cleanly on mobile & clicking a verification notification opens /admin/merchant-verifications
   const bellBtn = page.locator("header button").filter({ has: page.locator("svg.lucide-bell") }).first();
   await expect(bellBtn).toBeVisible();
   await bellBtn.click();
