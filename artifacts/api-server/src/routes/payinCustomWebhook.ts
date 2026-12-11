@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { db, cashfreePaymentOrdersTable, cashfreePaymentLogsTable, ledgerEntriesTable, merchantsTable, providerIntegrationsTable, PAYIN_ORDER_STATUS } from "@workspace/db";
 import { eq, and, ne, sql } from "drizzle-orm";
 import { logger } from "../lib/logger";
+import { verifyPayinAmountMatch } from "../helpers/payinAmountGuard";
 import { decryptSecret } from "../helpers/cryptoUtils";
 
 const router = Router();
@@ -124,14 +125,40 @@ router.post("/:providerKey", async (req, res) => {
 
     merchantId = order.merchantId;
     const utr = utrIn ?? `RKPAYIN${providerOrderId}`;
-    // Always credit from the amount we stored when the order was created — never from
-    // the webhook payload, which is attacker-controlled input even after signature
-    // verification (a legitimate gateway could still report a mismatched amount).
-    const paidAmount = order.amount?.toString() ?? "0";
-    const depositAmt = Number(paidAmount);
-    if (amount != null && Number(amount) !== depositAmt) {
-      logger.warn({ event: "payin_custom_webhook_amount_mismatch", providerKey, providerOrderId, payloadAmount: amount, orderAmount: paidAmount }, "payin_custom_webhook_amount_mismatch");
+
+    // Fail-closed amount verification: never mark PAID or credit merchant if the
+    // webhook payment amount is missing, invalid, or differs from the stored order amount.
+    const amountCheck = verifyPayinAmountMatch(amount, order.amount);
+    if (!amountCheck.ok) {
+      logger.error(
+        {
+          event: "payin_custom_webhook_amount_mismatch_rejected",
+          providerKey,
+          providerOrderId,
+          merchantId,
+          payloadAmount: amount ?? null,
+          orderAmount: order.amount?.toString() ?? null,
+          reason: amountCheck.errorMessage,
+        },
+        "payin_custom_webhook_amount_mismatch_rejected",
+      );
+      processingResult = "error";
+      errorMessage = amountCheck.errorMessage;
+      await insertLog({
+        providerKey,
+        providerOrderId,
+        merchantId,
+        amount,
+        status,
+        rawPayload: rawBody,
+        processingResult,
+        errorMessage,
+      });
+      return;
     }
+
+    const paidAmount = amountCheck.normalizedAmount;
+    const depositAmt = amountCheck.numericAmount;
 
     const creditResult = await db.transaction(async (trx) => {
       const updated = await trx.update(cashfreePaymentOrdersTable)

@@ -49,6 +49,7 @@ import {
   settleBankingTransactionStatus,
 } from "../services/bankingSettlement";
 import { logger } from "../lib/logger";
+import { executeManualBankingResolution } from "../helpers/bankingManualResolveGuard";
 
 const router: IRouter = Router();
 router.use(requireAuth);
@@ -705,6 +706,7 @@ router.get("/admin/overview", ...requireBankingOpsAdmin, async (_req: Request, r
       getOrCreateProviderConfig(),
       db.execute(sql`
         SELECT
+          environment,
           COUNT(*)::int AS total_count,
           COUNT(*) FILTER (WHERE status = 'SUCCESS')::int AS success_count,
           COUNT(*) FILTER (WHERE status = 'PENDING')::int AS pending_count,
@@ -713,6 +715,7 @@ router.get("/admin/overview", ...requireBankingOpsAdmin, async (_req: Request, r
           COALESCE(SUM(commission_inr) FILTER (WHERE status = 'SUCCESS'), 0) AS total_commission_inr,
           COALESCE(SUM(charge_inr) FILTER (WHERE status = 'SUCCESS'), 0) AS total_surcharge_inr
         FROM banking_transactions
+        GROUP BY environment
       `),
       db.execute(sql`
         SELECT COUNT(*)::int AS enabled_merchants
@@ -721,22 +724,36 @@ router.get("/admin/overview", ...requireBankingOpsAdmin, async (_req: Request, r
       `),
     ]);
 
-    const agg = (aggRows.rows?.[0] ?? {}) as Record<string, unknown>;
+    const rows = (aggRows.rows ?? []) as Array<Record<string, unknown>>;
     const em = (enabledMerchantsRows.rows?.[0] ?? {}) as Record<string, unknown>;
+    const enabledMerchants = Number(em["enabled_merchants"] ?? 0);
+
+    const buildEnvStats = (envName: "live" | "sandbox") => {
+      const row = rows.find((r) => String(r["environment"] ?? "") === envName) ?? {};
+      return {
+        totalCount: Number(row["total_count"] ?? 0),
+        successCount: Number(row["success_count"] ?? 0),
+        pendingCount: Number(row["pending_count"] ?? 0),
+        failedCount: Number(row["failed_count"] ?? 0),
+        successVolumeInr: fmt2(num(row["success_volume_inr"] as any)),
+        totalCommissionInr: fmt2(num(row["total_commission_inr"] as any)),
+        totalSurchargeInr: fmt2(num(row["total_surcharge_inr"] as any)),
+        enabledMerchants,
+      };
+    };
+
+    const liveStats = buildEnvStats("live");
+    const sandboxStats = buildEnvStats("sandbox");
+    const activeEnv: "live" | "sandbox" = cfg.environment === "live" ? "live" : "sandbox";
 
     res.json({
-      environment: cfg.environment,
+      environment: activeEnv,
       masterEnabled: cfg.masterEnabled,
       hasApiKey: Boolean(cfg.apiKeyEncrypted),
-      stats: {
-        totalCount: Number(agg["total_count"] ?? 0),
-        successCount: Number(agg["success_count"] ?? 0),
-        pendingCount: Number(agg["pending_count"] ?? 0),
-        failedCount: Number(agg["failed_count"] ?? 0),
-        successVolumeInr: fmt2(num(agg["success_volume_inr"] as any)),
-        totalCommissionInr: fmt2(num(agg["total_commission_inr"] as any)),
-        totalSurchargeInr: fmt2(num(agg["total_surcharge_inr"] as any)),
-        enabledMerchants: Number(em["enabled_merchants"] ?? 0),
+      stats: activeEnv === "live" ? liveStats : sandboxStats,
+      statsByEnvironment: {
+        live: liveStats,
+        sandbox: sandboxStats,
       },
     });
   } catch (err) {
@@ -749,6 +766,7 @@ router.get("/admin/transactions", ...requireBankingOpsAdmin, async (req: Request
   try {
     const serviceType = String(req.query["serviceType"] ?? "").trim();
     const status = String(req.query["status"] ?? "").trim().toUpperCase();
+    const environment = String(req.query["environment"] ?? "").trim().toLowerCase();
     const search = String(req.query["search"] ?? "").trim();
 
     const conditions = [];
@@ -757,6 +775,9 @@ router.get("/admin/transactions", ...requireBankingOpsAdmin, async (req: Request
     }
     if (status && ["PENDING", "SUCCESS", "FAILED", "REFUNDED"].includes(status)) {
       conditions.push(eq(bankingTransactionsTable.status, status));
+    }
+    if (environment === "live" || environment === "sandbox") {
+      conditions.push(eq(bankingTransactionsTable.environment, environment));
     }
     if (search) {
       conditions.push(
@@ -820,54 +841,52 @@ router.post("/admin/transactions/:txnId/manual-resolve", requireSuperAdmin, asyn
   try {
     const user = (req as any).user as { id: number; email?: string };
     const txnId = String(req.params["txnId"] ?? "").trim();
-    const targetStatus = String(req.body?.targetStatus ?? "").trim().toUpperCase();
-    const bankRrn = typeof req.body?.bankRrn === "string" ? req.body.bankRrn.trim().slice(0, 64) : undefined;
-    const reason = String(req.body?.reason ?? "").trim().slice(0, 240);
 
-    if (targetStatus !== "SUCCESS" && targetStatus !== "FAILED") {
-      res.status(400).json({ error: "targetStatus must be SUCCESS or FAILED" });
-      return;
-    }
-
-    const [existing] = await db
-      .select()
-      .from(bankingTransactionsTable)
-      .where(eq(bankingTransactionsTable.txnId, txnId))
-      .limit(1);
-    if (!existing) {
-      res.status(404).json({ error: "Transaction not found" });
-      return;
-    }
-    if (existing.status !== "PENDING") {
-      res.status(409).json({ error: `Transaction is already finalized (${existing.status})` });
-      return;
-    }
-
-    const settled =
-      existing.serviceType === "aeps" && existing.subType === "cw"
-        ? await settleAepsCashWithdrawalStatus({
-            txnId: existing.txnId,
-            targetStatus,
-            providerRefId: bankRrn || undefined,
-            statusMessage: reason || `Super Admin manual resolution (${targetStatus})`,
-          })
-        : await settleBankingTransactionStatus({
-            txnId: existing.txnId,
-            targetStatus,
-            providerRefId: bankRrn || undefined,
-            statusMessage: reason || `Super Admin manual resolution (${targetStatus})`,
+    const result = await executeManualBankingResolution(
+      txnId,
+      {
+        targetStatus: req.body?.targetStatus,
+        bankConfirmed: req.body?.bankConfirmed,
+        bankRrn: req.body?.bankRrn,
+        reason: req.body?.reason,
+      },
+      {
+        findByTxnId: async (id) => {
+          const [row] = await db
+            .select({
+              id: bankingTransactionsTable.id,
+              txnId: bankingTransactionsTable.txnId,
+              serviceType: bankingTransactionsTable.serviceType,
+              subType: bankingTransactionsTable.subType,
+              environment: bankingTransactionsTable.environment,
+              status: bankingTransactionsTable.status,
+            })
+            .from(bankingTransactionsTable)
+            .where(eq(bankingTransactionsTable.txnId, id))
+            .limit(1);
+          return row ?? null;
+        },
+        settleAepsCashWithdrawal: (params) => settleAepsCashWithdrawalStatus(params),
+        settleDmt: (params) => settleBankingTransactionStatus(params),
+        writeAuditLog: async ({ targetId, details }) => {
+          await db.insert(auditLogsTable).values({
+            adminId: user.id,
+            adminEmail: user.email || "superadmin",
+            action: "banking_txn_manual_resolved",
+            targetType: "banking_transaction",
+            targetId,
+            details: JSON.stringify(details),
           });
+        },
+      },
+    );
 
-    await db.insert(auditLogsTable).values({
-      adminId: user.id,
-      adminEmail: user.email || "superadmin",
-      action: "banking_txn_manual_resolved",
-      targetType: "banking_transaction",
-      targetId: existing.id,
-      details: JSON.stringify({ txnId, serviceType: existing.serviceType, targetStatus, bankRrn, reason }),
-    });
+    if (!result.ok) {
+      res.status(result.statusCode).json({ error: result.error });
+      return;
+    }
 
-    res.json({ ok: true, message: `Transaction marked ${settled?.status ?? targetStatus}`, transaction: settled });
+    res.json({ ok: true, message: result.message, transaction: result.transaction });
   } catch (err) {
     logger.error({ err }, "banking_admin_manual_resolve_error");
     res.status(500).json({ error: "Manual resolution failed" });

@@ -13,6 +13,7 @@
 import { db, qrCodesTable, transactionsTable, qrPaymentEventsTable, callbackLogsTable, callbackLogAttemptsTable } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { logger } from "../lib/logger";
+import { normalizeInrMoney, verifyPayinAmountMatch } from "./payinAmountGuard";
 
 export interface CreditEkqrQrParams {
   /** Full QR code row (already fetched; must be status='active' or we return 'duplicate'). */
@@ -60,17 +61,33 @@ export async function creditEkqrQrPayment(params: CreditEkqrQrParams): Promise<C
     return { processingResult: "duplicate", errorMessage: `QR already in state: ${qr.status}`, txId: null, utr: null };
   }
 
-  // Amount to credit: for fixed-amount QRs always use our agreed amount.
+  // Fail-closed amount verification:
+  // - Fixed-amount QR: received webhook/status amount MUST match qr.amount exactly
+  // - Dynamic QR: received amount MUST be a valid positive INR amount
   let creditAmount: string;
   if (qr.amount != null) {
-    const expectedAmt = parseFloat(qr.amount);
-    const webhookAmt  = parseFloat(amount ?? "0");
-    if (Math.abs(expectedAmt - webhookAmt) > 0.01) {
-      logger.warn({ qrId: qr.id, expectedAmt, webhookAmt }, "ekqrCredit: amount mismatch — crediting agreed QR amount");
+    const amountCheck = verifyPayinAmountMatch(amount, qr.amount);
+    if (!amountCheck.ok) {
+      logger.error(
+        { qrId: qr.id, expectedAmt: qr.amount, webhookAmt: amount ?? null, reason: amountCheck.errorMessage },
+        "ekqrCredit: REJECTED fixed-amount QR due to amount mismatch — QR NOT marked used",
+      );
+      return {
+        processingResult: "error",
+        errorMessage: amountCheck.errorMessage,
+        txId: null,
+        utr: null,
+      };
     }
-    creditAmount = qr.amount;
+    creditAmount = amountCheck.normalizedAmount;
   } else {
-    creditAmount = amount ?? "0";
+    const normalizedDynamic = normalizeInrMoney(amount);
+    if (!normalizedDynamic || normalizedDynamic === "0.00") {
+      const msg = `Invalid dynamic QR payment amount (${String(amount ?? "missing")})`;
+      logger.error({ qrId: qr.id, webhookAmt: amount ?? null }, "ekqrCredit: REJECTED dynamic QR due to invalid amount");
+      return { processingResult: "error", errorMessage: msg, txId: null, utr: null };
+    }
+    creditAmount = normalizedDynamic;
   }
 
   // Atomic claim + insert — all inside one transaction
