@@ -354,7 +354,7 @@ export default function AdminMerchants() {
   });
   const [status, setStatus] = useState(() => {
     const v = new URLSearchParams(window.location.search).get("status") ?? "";
-    return ["pending", "approved", "rejected", "suspended"].includes(v) ? v : "all";
+    return ["approved", "pending", "rejected", "suspended", "all"].includes(v) ? v : "approved";
   });
   const [expiryStatus, setExpiryStatus] = useState<"" | "expiring" | "expired">(() => {
     const v = new URLSearchParams(window.location.search).get("expiry") ?? "";
@@ -646,7 +646,7 @@ export default function AdminMerchants() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (search) params.set("search", search); else params.delete("search");
-    if (status !== "all") params.set("status", status); else params.delete("status");
+    if (status !== "approved") params.set("status", status); else params.delete("status");
     if (expiryStatus) params.set("expiry", expiryStatus); else params.delete("expiry");
     const qs = params.toString();
     window.history.replaceState(null, "", window.location.pathname + (qs ? `?${qs}` : ""));
@@ -1405,28 +1405,6 @@ export default function AdminMerchants() {
         </button>
         <button
           type="button"
-          onClick={() => { handleExpiryChange(""); handleStatusChange(status === "pending" ? "all" : "pending"); }}
-          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-xl"
-        >
-          <Card className={`group cursor-pointer border-amber-500/25 bg-amber-500/5 transition-all hover:border-amber-400/70 hover:bg-amber-500/10 ${status === "pending" ? "ring-2 ring-amber-400/70 border-amber-400" : ""}`}>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <div className="flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-amber-400" />
-                  <p className="text-xs font-medium text-amber-400/90 uppercase tracking-wider">Pending</p>
-                </div>
-                <ChevronRight className="w-3.5 h-3.5 text-amber-400 opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
-              </div>
-              {pendingCountLoading ? (
-                <div className="h-7 w-12 bg-muted/50 rounded animate-pulse" />
-              ) : (
-                <p className="text-2xl font-bold text-amber-400 tabular-nums">{pendingTotal.toLocaleString()}</p>
-              )}
-            </CardContent>
-          </Card>
-        </button>
-        <button
-          type="button"
           onClick={() => { handleExpiryChange(""); handleStatusChange(status === "approved" ? "all" : "approved"); }}
           className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-xl"
         >
@@ -1443,6 +1421,28 @@ export default function AdminMerchants() {
                 <div className="h-7 w-12 bg-muted/50 rounded animate-pulse" />
               ) : (
                 <p className="text-2xl font-bold text-emerald-400 tabular-nums">{approvedTotal.toLocaleString()}</p>
+              )}
+            </CardContent>
+          </Card>
+        </button>
+        <button
+          type="button"
+          onClick={() => { handleExpiryChange(""); handleStatusChange(status === "pending" ? "all" : "pending"); }}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-xl"
+        >
+          <Card className={`group cursor-pointer border-amber-500/25 bg-amber-500/5 transition-all hover:border-amber-400/70 hover:bg-amber-500/10 ${status === "pending" ? "ring-2 ring-amber-400/70 border-amber-400" : ""}`}>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <div className="flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-amber-400" />
+                  <p className="text-xs font-medium text-amber-400/90 uppercase tracking-wider">Pending</p>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-amber-400 opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+              </div>
+              {pendingCountLoading ? (
+                <div className="h-7 w-12 bg-muted/50 rounded animate-pulse" />
+              ) : (
+                <p className="text-2xl font-bold text-amber-400 tabular-nums">{pendingTotal.toLocaleString()}</p>
               )}
             </CardContent>
           </Card>
@@ -1510,7 +1510,7 @@ export default function AdminMerchants() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
             <Input
               className="pl-9 w-full"
-              placeholder="Search business, email or phone…"
+              placeholder="Search business, owner, email or phone…"
               value={search}
               onChange={e => handleSearchChange(e.target.value)}
             />
@@ -1544,9 +1544,9 @@ export default function AdminMerchants() {
           </div>
         </div>
 
-        {/* Row 2: status tabs + result count */}
+        {/* Row 2: status tabs (Approved -> Pending -> Rejected -> Suspended -> All) + result count */}
         <div className="flex items-center gap-1 flex-wrap">
-          {(["all", "pending", "approved", "rejected", "suspended"] as const).map(tab => (
+          {(["approved", "pending", "rejected", "suspended", "all"] as const).map(tab => (
             <button
               key={tab}
               onClick={() => handleStatusChange(tab)}
