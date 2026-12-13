@@ -89,13 +89,15 @@ router.get("/", requireAdmin, async (req, res) => {
   const now = new Date();
   const sevenDaysLater = new Date(now.getTime() + 7 * 86400000);
 
+  const trimmedSearch = (search ?? "").trim();
   const conditions = [];
   if (status && status !== "all") conditions.push(eq(merchantsTable.status, status));
-  if (search) {
+  if (trimmedSearch) {
     conditions.push(or(
-      ilike(merchantsTable.businessName, `%${search}%`),
-      ilike(merchantsTable.email, `%${search}%`),
-      ilike(merchantsTable.contactName, `%${search}%`),
+      ilike(merchantsTable.businessName, `%${trimmedSearch}%`),
+      ilike(merchantsTable.contactName, `%${trimmedSearch}%`),
+      ilike(merchantsTable.email, `%${trimmedSearch}%`),
+      ilike(merchantsTable.phone, `%${trimmedSearch}%`),
     )!);
   }
   if (rejectionReason) {
@@ -158,6 +160,9 @@ router.get("/", requireAdmin, async (req, res) => {
     total = t;
   }
 
+  const prefixPattern = `${trimmedSearch}%`;
+  const wordPrefixPattern = `% ${trimmedSearch}%`;
+
   const rows = await db
     .select({
       merchant: merchantsTable,
@@ -179,7 +184,19 @@ router.get("/", requireAdmin, async (req, res) => {
     .leftJoin(plansTable, eq(plansTable.id, merchantPlansTable.planId))
     .where(where)
     .limit(limitNum).offset(offset)
-    .orderBy(sql`${merchantsTable.createdAt} DESC`);
+    .orderBy(
+      ...(trimmedSearch
+        ? [
+            sql`CASE
+              WHEN ${merchantsTable.businessName} ILIKE ${prefixPattern} OR ${merchantsTable.contactName} ILIKE ${prefixPattern} THEN 0
+              WHEN ${merchantsTable.businessName} ILIKE ${wordPrefixPattern} OR ${merchantsTable.contactName} ILIKE ${wordPrefixPattern} THEN 1
+              ELSE 2
+            END ASC`,
+            sql`LOWER(${merchantsTable.businessName}) ASC`,
+          ]
+        : []),
+      sql`${merchantsTable.createdAt} DESC`,
+    );
 
   const demoRemovalMap = await getDemoRemovalMap(rows.map(r => r.merchant.email));
 
@@ -220,13 +237,15 @@ router.get("/export/csv", requireAdmin, async (req, res) => {
   const now = new Date();
   const sevenDaysLater = new Date(now.getTime() + 7 * 86400000);
 
+  const trimmedSearch = (search ?? "").trim();
   const conditions = [];
   if (status && status !== "all") conditions.push(eq(merchantsTable.status, status));
-  if (search) {
+  if (trimmedSearch) {
     conditions.push(or(
-      ilike(merchantsTable.businessName, `%${search}%`),
-      ilike(merchantsTable.email, `%${search}%`),
-      ilike(merchantsTable.contactName, `%${search}%`),
+      ilike(merchantsTable.businessName, `%${trimmedSearch}%`),
+      ilike(merchantsTable.contactName, `%${trimmedSearch}%`),
+      ilike(merchantsTable.email, `%${trimmedSearch}%`),
+      ilike(merchantsTable.phone, `%${trimmedSearch}%`),
     )!);
   }
   if (rejectionReason) {

@@ -72,19 +72,20 @@ export default function AdminDashboard() {
 
       {notifications && notifications.data.length > 0 && (
         <div className="space-y-2">
-          {notifications.data.map((n) => (
-            <div key={n.id} className={`flex items-center gap-3 rounded-lg border px-4 py-3 text-sm ${SEVERITY_STYLES[n.severity]}`}>
-              <Bell className="w-4 h-4 shrink-0" />
-              <span className="flex-1">{n.message}</span>
-              {n.link && (
-                <Link href={n.link}>
-                  <span className="flex items-center gap-1 text-xs opacity-80 hover:opacity-100 cursor-pointer">
+          {notifications.data.map((n) => {
+            const targetLink = n.link || "/admin/merchants?status=pending";
+            return (
+              <Link key={n.id} href={targetLink} className="block">
+                <div className={`flex items-center gap-3 rounded-lg border px-4 py-3 text-sm cursor-pointer transition-opacity hover:opacity-90 ${SEVERITY_STYLES[n.severity]}`}>
+                  <Bell className="w-4 h-4 shrink-0" />
+                  <span className="flex-1">{n.message}</span>
+                  <span className="flex items-center gap-1 text-xs opacity-80 hover:opacity-100">
                     View <ChevronRight className="w-3 h-3" />
                   </span>
-                </Link>
-              )}
-            </div>
-          ))}
+                </div>
+              </Link>
+            );
+          })}
         </div>
       )}
 
@@ -118,7 +119,11 @@ export default function AdminDashboard() {
             value={stats.pendingTransactions + stats.pendingMerchants}
             icon={<Clock className="w-4 h-4 text-amber-500" />}
             description={`${stats.pendingTransactions} txns · ${stats.pendingMerchants} merchants`}
-            href={ADMIN_KPI_ROUTES.pendingActions}
+            href={
+              stats.pendingTransactions === 0 && stats.pendingMerchants > 0
+                ? ADMIN_KPI_ROUTES.pendingMerchants
+                : ADMIN_KPI_ROUTES.pendingActions
+            }
           />
         </div>
       ) : null}
@@ -696,21 +701,21 @@ export default function AdminDashboard() {
             {risk ? (
               <>
                 <div className="grid grid-cols-3 gap-3">
-                  <div className="rounded-lg bg-muted/20 p-3 text-center">
+                  <Link href="/admin/transactions" className="block rounded-lg bg-muted/20 border border-transparent hover:border-amber-400/50 hover:bg-muted/35 p-3 text-center transition-all cursor-pointer">
                     <p className="text-2xl font-bold text-amber-400">{risk.highValueCount}</p>
                     <p className="text-xs text-muted-foreground mt-1">High-Value</p>
                     <p className="text-[10px] text-muted-foreground opacity-60">&gt;₹1L</p>
-                  </div>
-                  <div className="rounded-lg bg-muted/20 p-3 text-center">
+                  </Link>
+                  <Link href="/admin/transactions?status=failed" className="block rounded-lg bg-muted/20 border border-transparent hover:border-rose-400/50 hover:bg-muted/35 p-3 text-center transition-all cursor-pointer">
                     <p className="text-2xl font-bold text-rose-400">{risk.failedRatePercent}%</p>
                     <p className="text-xs text-muted-foreground mt-1">Failure Rate</p>
                     <p className="text-[10px] text-muted-foreground opacity-60">overall</p>
-                  </div>
-                  <div className="rounded-lg bg-muted/20 p-3 text-center">
+                  </Link>
+                  <Link href="/admin/transactions?status=pending" className="block rounded-lg bg-muted/20 border border-transparent hover:border-orange-400/50 hover:bg-muted/35 p-3 text-center transition-all cursor-pointer">
                     <p className="text-2xl font-bold text-orange-400">{risk.suspiciousCount}</p>
                     <p className="text-xs text-muted-foreground mt-1">Flagged</p>
                     <p className="text-[10px] text-muted-foreground opacity-60">items</p>
-                  </div>
+                  </Link>
                 </div>
                 {risk.topFailingMerchants.length > 0 ? (
                   <div>
@@ -719,7 +724,11 @@ export default function AdminDashboard() {
                     </p>
                     <div className="space-y-2">
                       {risk.topFailingMerchants.map((m: any) => (
-                        <div key={m.merchantId} className="flex items-center justify-between">
+                        <Link
+                          key={m.merchantId}
+                          href={`/admin/merchants?search=${encodeURIComponent(m.merchantName ?? "")}`}
+                          className="flex items-center justify-between rounded-md px-2 py-1 hover:bg-muted/30 transition-colors cursor-pointer"
+                        >
                           <span className="text-sm truncate max-w-[140px]">{m.merchantName}</span>
                           <div className="flex items-center gap-2">
                             <div className="w-24 bg-muted/30 rounded-full h-1.5">
@@ -727,7 +736,7 @@ export default function AdminDashboard() {
                             </div>
                             <span className="text-xs text-rose-400 font-mono w-10 text-right">{m.failedRate.toFixed(0)}%</span>
                           </div>
-                        </div>
+                        </Link>
                       ))}
                     </div>
                   </div>

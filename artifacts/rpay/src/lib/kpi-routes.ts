@@ -4,12 +4,12 @@ function todayStr(): string {
 
 export const ADMIN_KPI_ROUTES = {
   totalDeposits:    "/admin/deposits",
-  withdrawals:      "/admin/transactions?type=withdrawal",
+  withdrawals:      "/admin/payouts",
   successTx:        "/admin/transactions?status=success",
   pendingActions:   "/admin/transactions?status=pending",
-  netBalance:       "/admin/deposits",
+  netBalance:       "/admin/wallets",
   failedTx:         "/admin/transactions?status=failed",
-  totalMerchants:   "/admin/merchants",
+  totalMerchants:   "/admin/merchants?status=all",
   pendingMerchants: "/admin/merchants?status=pending",
 } as const;
 

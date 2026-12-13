@@ -3,6 +3,7 @@ import { useListNotifications, useMarkAllNotificationsRead, useMarkNotificationR
 import { Bell, BellOff, Check, CheckCheck, CreditCard, Zap, AlertCircle, Megaphone, BarChart3, ShieldAlert, Mail, ShieldCheck, Settings2, ChevronDown, ChevronUp, VolumeX, CheckCircle2, WifiOff, Clock } from "lucide-react";
 import { IN_APP_NOTIF_FIELDS, IN_APP_NOTIF_LABELS, typeToField } from "@/lib/notification-categories";
 import type { InAppNotifField } from "@/lib/notification-categories";
+import { notifNavTarget } from "@/lib/notification-nav";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
@@ -36,27 +37,6 @@ function notifColor(type: string): string {
   if (type === "gateway_failover_exhausted") return "text-amber-400";
   return "text-blue-400";
 }
-
-function notifNavTarget(type: string, metadata: unknown): string | null {
-  if (type === "report_schedule_auto_paused_admin" || type === "report_schedule_reenabled_by_merchant") {
-    const meta = metadata as Record<string, unknown> | null;
-    const merchantId = meta?.merchantId;
-    if (merchantId != null) return `/admin/reports?merchantId=${merchantId}`;
-    return "/admin/reports";
-  }
-  if (type === "scheduled_report_auto_paused" || type === "scheduled_report_failure" || type === "report_schedule_failures_reset") {
-    const meta = metadata as Record<string, unknown> | null;
-    return (meta?.target as string | undefined) ?? "/merchant/reports";
-  }
-  if (type === "preference_change_unknown_device") {
-    return "/merchant/security";
-  }
-  if (type === "gateway_recovered" || type === "gateway_failover_exhausted" || type === "gateway_chain_exhausted") {
-    return "/admin/smart-routing?tab=failover";
-  }
-  return null;
-}
-
 
 function countMutedInAppTypes(me: Record<string, unknown> | null | undefined): number {
   if (!me) return 0;
@@ -279,19 +259,23 @@ export function NotificationBell({ isAdmin = false }: NotificationBellProps) {
     });
   }
 
-  function handleMarkOne(id: number, type: string, metadata: unknown) {
-    const target = notifNavTarget(type, metadata);
+  function handleMarkOne(
+    id: number,
+    type: string,
+    metadata: unknown,
+    title = "",
+    body = "",
+    shouldNavigate = true,
+  ) {
+    const target = shouldNavigate ? notifNavTarget(type, metadata, isAdmin, title, body) : null;
     markOne.mutate({ id }, {
       onSuccess: () => {
         qc.invalidateQueries({ queryKey: ["/api/notifications"] });
         qc.invalidateQueries({ queryKey: getGetNotificationUnreadCountsQueryKey() });
-        if (target) {
-          setOpen(false);
-          navigate(target);
-        }
+        refetch();
       },
     });
-    if (target && !markOne.isPending) {
+    if (target) {
       setOpen(false);
       navigate(target);
     }
@@ -388,14 +372,23 @@ export function NotificationBell({ isAdmin = false }: NotificationBellProps) {
             ) : (
               <ul className="divide-y divide-border/40">
                 {items.map((n) => {
-                  const target = notifNavTarget(n.type, n.metadata);
+                  const target = notifNavTarget(n.type, n.metadata, isAdmin, n.title, n.body);
                   const prefField = !isAdmin ? typeToField(n.type) : null;
                   const isTypeMuted = prefField != null && meRecord ? (meRecord[prefField] === false) : false;
                   return (
                     <li
                       key={n.id}
-                      className={`group flex items-start gap-3 px-4 py-3 transition-opacity ${isTypeMuted ? "opacity-50" : ""} ${!n.isRead && !isTypeMuted ? "bg-primary/5" : ""} ${target ? "cursor-pointer hover:bg-muted/30" : ""}`}
-                      onClick={target ? () => handleMarkOne(n.id, n.type, n.metadata) : undefined}
+                      role="button"
+                      tabIndex={0}
+                      title={`Open ${target}`}
+                      className={`group flex items-start gap-3 px-4 py-3 transition-colors cursor-pointer hover:bg-muted/40 ${isTypeMuted ? "opacity-50" : ""} ${!n.isRead && !isTypeMuted ? "bg-primary/5" : ""}`}
+                      onClick={() => handleMarkOne(n.id, n.type, n.metadata, n.title, n.body, true)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          handleMarkOne(n.id, n.type, n.metadata, n.title, n.body, true);
+                        }
+                      }}
                     >
                       <div className={`mt-0.5 shrink-0 ${notifColor(n.type)}`}>{notifIcon(n.type)}</div>
                       <div className="flex-1 min-w-0">
@@ -459,12 +452,17 @@ export function NotificationBell({ isAdmin = false }: NotificationBellProps) {
                         </p>
                       </div>
                       <div className="flex flex-col items-end gap-1 shrink-0">
-                        {!n.isRead && !target && (
+                        {!n.isRead && (
                           <Button
                             variant="ghost"
                             size="icon"
+                            data-no-touch-expand
+                            title="Mark as read"
                             className="h-6 w-6 text-muted-foreground hover:text-foreground"
-                            onClick={(e) => { e.stopPropagation(); handleMarkOne(n.id, n.type, n.metadata); }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleMarkOne(n.id, n.type, n.metadata, n.title, n.body, false);
+                            }}
                           >
                             <Check className="w-3 h-3" />
                           </Button>

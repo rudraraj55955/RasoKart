@@ -244,3 +244,96 @@ test("Admin plans list returns at least 5 plans", async ({ request }) => {
   expect(Array.isArray(body)).toBe(true);
   expect(body.length).toBeGreaterThanOrEqual(5);
 });
+
+test("Admin mobile UX – visible logo, clickable notifications & KPIs, Approved-first filters, /admin/merchant-verifications & zero-scroll Plans", async ({ browser }) => {
+  const token = readCachedAdminToken();
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 812 } });
+  const page = await ctx.newPage();
+  await page.addInitScript(
+    ({ key, value }: { key: string; value: string }) => {
+      window.localStorage.setItem(key, value);
+    },
+    { key: LS_TOKEN_KEY, value: token },
+  );
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(err.message));
+
+  // Intercept notification list before first navigation (matches with or without query params like ?limit=20)
+  await page.route(/\/api\/notifications(\?.*)?$/, async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          data: [
+            {
+              id: 999001,
+              type: "verification_submitted",
+              title: "New Merchant Verification Submitted",
+              body: "Verify merchant KYC application",
+              isRead: false,
+              metadata: null,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+          unreadCount: 1,
+        }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.route(/\/api\/notifications\/999001\/read$/, async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
+  });
+
+  // 1. Admin Dashboard on mobile: logo gradients must be unique (not hidden-sidebar duplicate)
+  await page.goto(`${BASE}/admin/dashboard`);
+  await expect(page).toHaveURL(`${BASE}/admin/dashboard`, { timeout: 15_000 });
+  await expect(page.getByText("Total Deposits")).toBeVisible({ timeout: 15_000 });
+
+  const gradientIds = await page.locator('svg[aria-label="RasoKart Logo"] linearGradient').evaluateAll((els) =>
+    els.map((el) => el.getAttribute("id")).filter(Boolean),
+  );
+  expect(gradientIds.length).toBeGreaterThanOrEqual(2);
+  expect(new Set(gradientIds).size).toBe(gradientIds.length);
+
+  // 2. Notification bell opens popover cleanly on mobile & clicking a verification notification opens /admin/merchant-verifications
+  const bellBtn = page.locator("header button").filter({ has: page.locator("svg.lucide-bell") }).first();
+  await expect(bellBtn).toBeVisible();
+  await bellBtn.click();
+  await expect(page.getByText("Notifications", { exact: true })).toBeVisible({ timeout: 5_000 });
+  await page.getByText("New Merchant Verification Submitted").click();
+  await expect(page).toHaveURL(/\/admin\/merchant-verifications/, { timeout: 10_000 });
+  await expect(page.getByRole("heading", { name: "Merchant Verifications" })).toBeVisible({ timeout: 15_000 });
+
+  // 3. Return to Dashboard & click Total Merchants KPI -> /admin/merchants?status=all
+  await page.goto(`${BASE}/admin/dashboard`);
+  await expect(page.getByText("Total Merchants")).toBeVisible({ timeout: 15_000 });
+  await page.getByText("Total Merchants").click();
+  await expect(page).toHaveURL(/\/admin\/merchants\?status=all/, { timeout: 10_000 });
+
+  // 4. Navigating to /admin/merchants defaults to Approved & tabs are Approved -> Pending -> Rejected -> Suspended -> All
+  await page.goto(`${BASE}/admin/merchants`);
+  await expect(page.getByRole("heading", { name: "Merchants" })).toBeVisible({ timeout: 15_000 });
+  const tabLabels = await page
+    .locator("button")
+    .filter({ hasText: /^(Approved|Pending|Rejected|Suspended|All)$/ })
+    .evaluateAll((els) => els.map((el) => (el.textContent || "").trim()));
+  expect(tabLabels.slice(0, 5)).toEqual(["Approved", "Pending", "Rejected", "Suspended", "All"]);
+
+  // 5. /admin/plans has zero horizontal scroll on mobile & tapping a Plan card opens the details modal
+  await page.goto(`${BASE}/admin/plans`);
+  await expect(page.getByRole("heading", { name: "Plans" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Starter").first()).toBeVisible({ timeout: 10_000 });
+  const hasHorizontalOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth + 2,
+  );
+  expect(hasHorizontalOverflow).toBe(false);
+
+  await page.getByText("Starter").first().click();
+  await expect(page.getByText(/Plan Details & Limits/)).toBeVisible({ timeout: 5_000 });
+
+  await ctx.close();
+  expect(errors).toHaveLength(0);
+});

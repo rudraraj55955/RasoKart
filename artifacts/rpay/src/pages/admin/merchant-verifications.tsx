@@ -36,13 +36,13 @@ import { format } from "date-fns";
 import { getApiErrorMessage } from "@/lib/utils";
 
 const STATUS_OPTIONS = [
-  { value: "all", label: "All Statuses" },
-  { value: "pending", label: "Pending" },
-  { value: "under_review", label: "Under Review" },
   { value: "approved", label: "Approved" },
+  { value: "under_review", label: "Under Review" },
+  { value: "pending", label: "Pending" },
   { value: "rejected", label: "Rejected" },
   { value: "needs_info", label: "Needs Info" },
   { value: "suspended", label: "Suspended" },
+  { value: "all", label: "All Statuses" },
 ];
 
 const DOC_TYPE_LABELS: Record<string, string> = {
@@ -475,13 +475,13 @@ export default function AdminMerchantVerifications() {
         <p className="text-muted-foreground mt-1">Review and approve merchant KYC applications.</p>
       </div>
 
-      {/* Stats — clickable to filter */}
+      {/* Stats — clickable to filter (Total -> Approved -> Under Review -> Pending -> Rejected -> Needs Info) */}
       {stats && (
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           <StatCard label="Total" value={stats.total} active={status === "all"} onClick={() => handleStatusChange("all")} />
-          <StatCard label="Pending" value={stats.pending} variant="pending" active={status === "pending"} onClick={() => handleStatusChange(status === "pending" ? "all" : "pending")} />
-          <StatCard label="Under Review" value={stats.under_review} variant="review" active={status === "under_review"} onClick={() => handleStatusChange(status === "under_review" ? "all" : "under_review")} />
           <StatCard label="Approved" value={stats.approved} variant="approved" active={status === "approved"} onClick={() => handleStatusChange(status === "approved" ? "all" : "approved")} />
+          <StatCard label="Under Review" value={stats.under_review} variant="review" active={status === "under_review"} onClick={() => handleStatusChange(status === "under_review" ? "all" : "under_review")} />
+          <StatCard label="Pending" value={stats.pending} variant="pending" active={status === "pending"} onClick={() => handleStatusChange(status === "pending" ? "all" : "pending")} />
           <StatCard label="Rejected" value={stats.rejected} variant="rejected" active={status === "rejected"} onClick={() => handleStatusChange(status === "rejected" ? "all" : "rejected")} />
           <StatCard label="Needs Info" value={stats.needs_info} variant="info" active={status === "needs_info"} onClick={() => handleStatusChange(status === "needs_info" ? "all" : "needs_info")} />
         </div>
@@ -492,7 +492,7 @@ export default function AdminMerchantVerifications() {
         <div className="relative flex-1 min-w-[220px]">
           <Search className="absolute left-3 top-2.5 w-4 h-4 text-muted-foreground" />
           <Input
-            placeholder="Search by business name or email…"
+            placeholder="Search by business name, owner name, email or PAN…"
             className="pl-9"
             value={search}
             onChange={handleSearch}
@@ -510,7 +510,7 @@ export default function AdminMerchantVerifications() {
         </Select>
       </div>
 
-      {/* Table */}
+      {/* Zero-horizontal-scroll list: responsive cards below xl, clean full-fit table on xl+ */}
       <Card>
         <CardContent className="p-0">
           {isLoading ? (
@@ -526,7 +526,51 @@ export default function AdminMerchantVerifications() {
               )}
             </div>
           ) : (
-            <Table>
+            <>
+              <div className="xl:hidden divide-y divide-border/50">
+                {rows.map((row) => (
+                  <button
+                    key={row.id}
+                    type="button"
+                    onClick={() => setSelectedMerchantId(row.merchantId)}
+                    className="w-full text-left p-4 hover:bg-muted/15 transition-colors flex flex-col gap-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold truncate">{row.merchant.businessName}</p>
+                        <p className="text-xs text-muted-foreground truncate">{row.merchant.email}</p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <StatusBadge status={row.status} />
+                        <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                      <div className="min-w-0">
+                        <p className="text-[10px] uppercase text-muted-foreground">Owner</p>
+                        <p className="truncate font-medium">{row.ownerName ?? "—"}</p>
+                        {row.pan && <p className="text-[11px] text-muted-foreground font-mono">{row.pan}</p>}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[10px] uppercase text-muted-foreground">Business Type</p>
+                        <p className="truncate">{BUSINESS_TYPES[row.businessType ?? ""] ?? row.businessType ?? "—"}</p>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[10px] uppercase text-muted-foreground">Submitted</p>
+                        <p className="text-muted-foreground">
+                          {row.submittedAt
+                            ? format(new Date(row.submittedAt), "dd MMM yyyy")
+                            : row.createdAt
+                            ? format(new Date(row.createdAt), "dd MMM yyyy")
+                            : "—"}
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+              <div className="hidden xl:block">
+                <Table>
               <TableHeader>
                 <TableRow className="border-border/50">
                   <TableHead>Merchant</TableHead>
@@ -584,6 +628,8 @@ export default function AdminMerchantVerifications() {
                 ))}
               </TableBody>
             </Table>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>
