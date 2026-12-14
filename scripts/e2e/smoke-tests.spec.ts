@@ -409,8 +409,8 @@ test("Enrollment Review renders Access Denied on 403 and Merchant Payment Links 
     });
   });
   await aPage.goto(`${BASE}/admin/merchant-enrollments`);
-  await expect(aPage.getByText("Super Admin Access Required")).toBeVisible({ timeout: 15_000 });
-  await expect(aPage.getByText("Access Denied")).toBeVisible();
+  await expect(aPage.getByText("Super Admin Access Required", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(aPage.getByText("Access Denied", { exact: true })).toBeVisible();
   await expect(aPage.getByText("0 enrollments")).toHaveCount(0);
   await aCtx.close();
 });
