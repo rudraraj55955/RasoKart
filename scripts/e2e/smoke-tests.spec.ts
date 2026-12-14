@@ -337,3 +337,80 @@ test("Admin mobile UX – visible logo, clickable notifications & KPIs, Approved
   await ctx.close();
   expect(errors).toHaveLength(0);
 });
+
+test("Public /whitelabel-solutions renders and /contact-us WhatsApp link strips extra leading 0", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(err.message));
+
+  await page.goto(`${BASE}/whitelabel-solutions`);
+  await expect(page).toHaveURL(/\/whitelabel-solutions/);
+  await expect(page.getByText(/Launch your branded fintech platform today/i)).toBeVisible({ timeout: 15_000 });
+
+  await page.route(/\/api\/public\/company-settings(\?.*)?$/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        companyName: "Nickey Collection Private Limited",
+        supportPhone: "09876543210",
+        whatsappPhone: "09876543210",
+        supportEmail: "support@rasokart.com",
+      }),
+    });
+  });
+
+  await page.goto(`${BASE}/contact-us`);
+  const waLink = page.locator('a[href^="https://wa.me/"]').first();
+  await expect(waLink).toBeVisible({ timeout: 15_000 });
+  await expect(waLink).toHaveAttribute("href", "https://wa.me/919876543210");
+
+  await ctx.close();
+  expect(errors).toHaveLength(0);
+});
+
+test("Enrollment Review renders Access Denied on 403 and Merchant Payment Links exposes account-wide paid summary", async ({ browser, request }) => {
+  const adminToken = readCachedAdminToken();
+  const merchantToken = readCachedMerchantToken();
+
+  // 1. Real backend account-wide summary contract on GET /api/payment-links
+  const plRes = await request.get(`${API}/payment-links`, {
+    headers: { Authorization: `Bearer ${merchantToken}` },
+  });
+  expect(plRes.status()).toBe(200);
+  const plJson = await plRes.json();
+  expect(plJson.summary).toBeDefined();
+  expect(typeof plJson.summary.totalLinks).toBe("number");
+  expect(typeof plJson.summary.activeLinks).toBe("number");
+  expect(typeof plJson.summary.inactiveLinks).toBe("number");
+  expect(typeof plJson.summary.successfulPayments).toBe("number");
+  expect(typeof plJson.summary.pendingPayments).toBe("number");
+  expect(typeof plJson.summary.failedPayments).toBe("number");
+
+  // 2. Merchant Payment Links UI shows Successful Payments card
+  const mCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const mPage = await mCtx.newPage();
+  await injectToken(mPage, merchantToken);
+  await mPage.goto(`${BASE}/merchant/payment-links`);
+  await expect(mPage.getByRole("heading", { name: "Payment Links" })).toBeVisible({ timeout: 15_000 });
+  await expect(mPage.getByText("Successful Payments")).toBeVisible({ timeout: 10_000 });
+  await mCtx.close();
+
+  // 3. Regular Admin receiving 403 on Enrollment Review sees Access Denied (never "0 enrollments")
+  const aCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const aPage = await aCtx.newPage();
+  await injectToken(aPage, adminToken);
+  await aPage.route(/\/api\/admin\/merchant-enrollments(\?.*|\/pending-count)?$/, async (route) => {
+    await route.fulfill({
+      status: 403,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "Super Admin access required" }),
+    });
+  });
+  await aPage.goto(`${BASE}/admin/merchant-enrollments`);
+  await expect(aPage.getByText("Super Admin Access Required")).toBeVisible({ timeout: 15_000 });
+  await expect(aPage.getByText("Access Denied")).toBeVisible();
+  await expect(aPage.getByText("0 enrollments")).toHaveCount(0);
+  await aCtx.close();
+});

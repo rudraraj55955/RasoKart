@@ -615,7 +615,7 @@ const ADMIN_NAV = [
       { title: "Smart Routing", icon: GitMerge, href: "/admin/smart-routing" },
       { title: "Payment Providers", icon: Zap, href: "/admin/providers" },
       { title: "Merchant Connect", icon: Plug, href: "/admin/merchant-connect" },
-      { title: "Enrollment Review", icon: UserCheck, href: "/admin/merchant-enrollments" },
+      { title: "Enrollment Review", icon: UserCheck, href: "/admin/merchant-enrollments", superAdminOnly: true },
       { title: "QR Providers", icon: QrCode, href: "/admin/qr-providers" },
       { title: "Provider Integrations", icon: Layers, href: "/admin/provider-integrations" },
       { title: "Visibility Rules", icon: Eye, href: "/admin/visibility-rules" },

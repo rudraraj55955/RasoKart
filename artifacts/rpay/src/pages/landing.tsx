@@ -5,6 +5,7 @@ import { PromoBannerSlot } from "@/components/ui/promo-banner";
 import { SiteFooter } from "@/components/ui/site-footer";
 import { InteractiveSwipeShowcase } from "@/components/ui/interactive-swipe-showcase";
 import { useCompanySettings } from "@/lib/company-settings";
+import { normalizeWhatsAppDigits } from "@/lib/whatsapp";
 import { SUPPORT_EMAIL } from "@/lib/support-config";
 import { trackEvent } from "@/lib/analytics";
 import { Button } from "@/components/ui/button";
@@ -378,15 +379,6 @@ curl_setopt_array($ch, [
 echo curl_exec($ch);`,
   },
 };
-
-function normalizeWhatsAppDigits(raw?: string | null): string {
-  if (!raw) return "";
-  const digits = raw.replace(/\D/g, "");
-  if (!digits) return "";
-  if (digits.length === 10) return `91${digits}`;
-  if (digits.length === 11 && digits.startsWith("0")) return `91${digits.slice(1)}`;
-  return digits;
-}
 
 const landingFaqs = [
   {

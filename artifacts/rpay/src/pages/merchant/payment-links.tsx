@@ -32,10 +32,27 @@ type LinkRow = {
   upiPayload?: string | null;
   status: string;
   paymentCount: number;
+  successfulPaymentCount?: number;
+  pendingPaymentCount?: number;
+  failedPaymentCount?: number;
+  totalAttemptsCount?: number;
   maxPayments?: number | null;
   expiresAt?: string | null;
   callbackUrl?: string | null;
   createdAt: string;
+};
+
+type AccountPaymentLinksSummary = {
+  totalLinks: number;
+  activeLinks: number;
+  inactiveLinks: number;
+  completedLinks: number;
+  expiredLinks: number;
+  pendingVerificationLinks: number;
+  successfulPayments: number;
+  pendingPayments: number;
+  failedPayments: number;
+  totalAttempts: number;
 };
 
 function statusBadge(status: string) {
@@ -52,16 +69,27 @@ function copyToClipboard(text: string, label: string) {
 }
 
 function PaymentCountCell({ link }: { link: LinkRow }) {
-  const count = link.paymentCount ?? 0;
+  const count = link.successfulPaymentCount ?? link.paymentCount ?? 0;
+  const pending = link.pendingPaymentCount ?? 0;
+  const failed = link.failedPaymentCount ?? 0;
   const max = link.maxPayments;
   const nearLimit = max != null && count >= max * 0.8;
   const atLimit = max != null && count >= max;
+  const nonSuccessNote = [
+    pending > 0 ? `${pending} pending` : null,
+    failed > 0 ? `${failed} failed` : null,
+  ].filter(Boolean).join(" · ");
 
   if (max == null) {
     return (
-      <span className={`font-mono text-sm tabular-nums ${count > 0 ? "text-emerald-400" : "text-muted-foreground"}`}>
-        {count}
-      </span>
+      <div className="flex flex-col gap-0.5">
+        <span className={`font-mono text-sm tabular-nums ${count > 0 ? "text-emerald-400" : "text-muted-foreground"}`}>
+          {count} paid
+        </span>
+        {nonSuccessNote && (
+          <span className="text-[10px] text-muted-foreground tabular-nums">{nonSuccessNote}</span>
+        )}
+      </div>
     );
   }
 
@@ -76,6 +104,9 @@ function PaymentCountCell({ link }: { link: LinkRow }) {
           style={{ width: `${Math.min(100, (count / max) * 100)}%` }}
         />
       </div>
+      {nonSuccessNote && (
+        <span className="text-[10px] text-muted-foreground tabular-nums">{nonSuccessNote}</span>
+      )}
     </div>
   );
 }
@@ -185,9 +216,21 @@ export default function MerchantPaymentLinks() {
   };
 
   const links = (data?.data ?? []) as LinkRow[];
-  const activeCount = links.filter(l => l.status === "active").length;
-  const inactiveCount = links.filter(l => l.status === "inactive").length;
-  const totalPayments = links.reduce((sum, l) => sum + (l.paymentCount ?? 0), 0);
+  const summary = (data as unknown as { summary?: AccountPaymentLinksSummary } | undefined)?.summary;
+  const totalLinksCount = summary?.totalLinks ?? data?.total ?? 0;
+  const activeCount = summary?.activeLinks ?? links.filter(l => l.status === "active").length;
+  const inactiveCount = summary?.inactiveLinks ?? links.filter(l => l.status === "inactive").length;
+  const successfulPaymentsCount =
+    summary?.successfulPayments ??
+    links.reduce((sum, l) => sum + (l.successfulPaymentCount ?? l.paymentCount ?? 0), 0);
+  const nonSuccessSummaryParts = [
+    (summary?.pendingPayments ?? 0) > 0 ? `${summary!.pendingPayments} pending` : null,
+    (summary?.failedPayments ?? 0) > 0 ? `${summary!.failedPayments} failed` : null,
+  ].filter(Boolean);
+  const paymentsCaption =
+    nonSuccessSummaryParts.length > 0
+      ? `Confirmed only · ${nonSuccessSummaryParts.join(" · ")}`
+      : "Account-wide confirmed paid";
 
   return (
     <div className="space-y-6">
@@ -201,15 +244,15 @@ export default function MerchantPaymentLinks() {
         </Button>
       </div>
 
-      {/* Stats — clickable to filter */}
+      {/* Stats — account-wide totals, clickable to filter */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         {[
-          { label: "Total Links", value: data?.total ?? 0, filter: "all", color: "text-primary", bg: "bg-primary/10", icon: Link2 },
-          { label: "Active", value: activeCount, filter: "active", color: "text-emerald-400", bg: "bg-emerald-500/10", icon: Link2 },
-          { label: "Inactive", value: inactiveCount, filter: "inactive", color: "text-amber-400", bg: "bg-amber-500/10", icon: Link2 },
-          { label: "Total Payments", value: totalPayments, filter: "all", color: "text-violet-400", bg: "bg-violet-500/10", icon: Hash },
+          { label: "Total Links", value: totalLinksCount, caption: "Entire account", filter: "all", color: "text-primary", bg: "bg-primary/10", icon: Link2 },
+          { label: "Active", value: activeCount, caption: "Account-wide active", filter: "active", color: "text-emerald-400", bg: "bg-emerald-500/10", icon: Link2 },
+          { label: "Inactive", value: inactiveCount, caption: "Account-wide paused", filter: "inactive", color: "text-amber-400", bg: "bg-amber-500/10", icon: Link2 },
+          { label: "Successful Payments", value: successfulPaymentsCount, caption: paymentsCaption, filter: "all", color: "text-violet-400", bg: "bg-violet-500/10", icon: Hash },
         ].map(stat => {
-          const isActive = status === stat.filter && stat.label !== "Total Payments";
+          const isActive = status === stat.filter && stat.label !== "Successful Payments";
           return (
             <button
               key={stat.label}
@@ -224,12 +267,15 @@ export default function MerchantPaymentLinks() {
             >
               <Card className={`cursor-pointer transition-all hover:border-primary/60 hover:bg-card/90 ${isActive ? "ring-2 ring-primary/60 border-primary/70" : ""}`}>
                 <CardContent className="pt-5 pb-4">
-                  <div className="flex items-center justify-between">
-                    <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
                       <p className="text-xs text-muted-foreground uppercase tracking-wide">{stat.label}</p>
                       <p className={`text-2xl font-bold mt-1 tabular-nums ${stat.color}`}>{stat.value}</p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5 truncate" title={stat.caption}>
+                        {stat.caption}
+                      </p>
                     </div>
-                    <div className={`w-10 h-10 ${stat.bg} rounded-lg flex items-center justify-center`}>
+                    <div className={`w-10 h-10 shrink-0 ${stat.bg} rounded-lg flex items-center justify-center`}>
                       <stat.icon className={`w-5 h-5 ${stat.color}`} />
                     </div>
                   </div>
