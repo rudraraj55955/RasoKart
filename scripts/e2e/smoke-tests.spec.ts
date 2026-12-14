@@ -318,8 +318,11 @@ test("Admin mobile UX – visible logo, clickable notifications & KPIs, Approved
   await expect(page.getByRole("heading", { name: "Merchants" })).toBeVisible({ timeout: 15_000 });
   const tabLabels = await page
     .locator("button")
-    .filter({ hasText: /^(Approved|Pending|Rejected|Suspended|All)$/ })
-    .evaluateAll((els) => els.map((el) => (el.textContent || "").trim()));
+    .evaluateAll((els) =>
+      els
+        .map((el) => (el.textContent || "").trim())
+        .filter((text) => /^(Approved|Pending|Rejected|Suspended|All)$/.test(text)),
+    );
   expect(tabLabels.slice(0, 5)).toEqual(["Approved", "Pending", "Rejected", "Suspended", "All"]);
 
   // 5. /admin/plans has zero horizontal scroll on mobile & tapping a Plan card opens the details modal
