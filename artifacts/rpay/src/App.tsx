@@ -24,6 +24,7 @@ import PayoutVerifyPublic from "@/pages/payout-verify-public";
 // Landing Page
 import Landing from "@/pages/landing";
 import UpiCollectionApi from "@/pages/upi-collection-api";
+import WhitelabelSolutions from "@/pages/whitelabel-solutions";
 import PrivacyPolicy from "@/pages/privacy-policy";
 
 // Legal / Policy Pages
@@ -711,6 +712,8 @@ function Router() {
       <Route path="/integration-guide" component={IntegrationGuide} />
 
       <Route path="/upi-collection-api"><PublicPage component={UpiCollectionApi} /></Route>
+      <Route path="/whitelabel-solutions"><PublicPage component={WhitelabelSolutions} /></Route>
+      <Route path="/whitelabel"><Redirect to="/whitelabel-solutions" /></Route>
 
       <Route path="/pay/:slug" component={PayPage} />
       <Route path="/crypto-pay/:slug" component={CryptoPayPage} />

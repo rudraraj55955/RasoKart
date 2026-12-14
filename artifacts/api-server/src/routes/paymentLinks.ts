@@ -4,6 +4,11 @@ import { eq, and, ilike, count, desc, gte, lte, or, sql, isNull, ne } from "driz
 import { requireAuth } from "../middlewares/auth";
 import { checkPlanLimit, rejectWithLimitError } from "../helpers/planLimits";
 import { deriveVpa, buildUpiPayload, deriveUpiPayloadFromConnections } from "../helpers/upiPayload";
+import {
+  buildPaymentLinkSummary,
+  normalizeLinkPaymentBreakdown,
+  type LinkPaymentBreakdown,
+} from "../helpers/paymentLinksSummary";
 import { randomBytes } from "crypto";
 
 function generateUtr(): string {
@@ -27,13 +32,22 @@ function serializeLink(
   merchantName: string | null | undefined,
   req: any,
   paymentCount: number = 0,
+  breakdown?: LinkPaymentBreakdown,
 ) {
+  const successfulPaymentCount = breakdown?.successfulPaymentCount ?? paymentCount;
+  const pendingPaymentCount = breakdown?.pendingPaymentCount ?? 0;
+  const failedPaymentCount = breakdown?.failedPaymentCount ?? 0;
+  const totalAttemptsCount = breakdown?.totalAttemptsCount ?? (successfulPaymentCount + pendingPaymentCount + failedPaymentCount);
   return {
     ...link,
     merchantName: merchantName ?? null,
     url: buildUrl(link.slug, req),
     expiresAt: link.expiresAt instanceof Date ? link.expiresAt.toISOString() : link.expiresAt,
-    paymentCount,
+    paymentCount: successfulPaymentCount,
+    successfulPaymentCount,
+    pendingPaymentCount,
+    failedPaymentCount,
+    totalAttemptsCount,
     maxPayments: link.maxPayments ?? null,
   };
 }
@@ -378,26 +392,65 @@ router.get("/", async (req, res) => {
   const allConditions = [...conditions, ...merchantConditions];
   const where = allConditions.length > 0 ? and(...allConditions) : undefined;
 
-  const countRows = await db.select({ total: count() })
-    .from(paymentLinksTable)
-    .leftJoin(merchantsTable, eq(paymentLinksTable.merchantId, merchantsTable.id))
-    .where(where);
-  const total = countRows[0].total;
+  // Account-wide summary scope: scoped to the merchant's full account (or filtered
+  // merchant in admin view), independent of the current page or status tab filter.
+  const accountScopeConds = [];
+  if (user.role !== "admin") accountScopeConds.push(eq(paymentLinksTable.merchantId, user.merchantId!));
+  if (merchantId && user.role === "admin") accountScopeConds.push(eq(paymentLinksTable.merchantId, parseInt(merchantId)));
+  const accountScopeWhere = accountScopeConds.length > 0 ? and(...accountScopeConds) : undefined;
 
-  const rows = await db.select({
-    link: paymentLinksTable,
-    merchantName: merchantsTable.businessName,
-    paymentCount: sql<number>`(SELECT COUNT(*) FROM transactions WHERE payment_link_id = ${paymentLinksTable.id})::int`,
-  })
-    .from(paymentLinksTable)
-    .leftJoin(merchantsTable, eq(paymentLinksTable.merchantId, merchantsTable.id))
-    .where(where)
-    .limit(limitNum).offset(offset)
-    .orderBy(desc(paymentLinksTable.createdAt));
+  const [countRows, rows, linkStatusRows, txnStatusRows] = await Promise.all([
+    db.select({ total: count() })
+      .from(paymentLinksTable)
+      .leftJoin(merchantsTable, eq(paymentLinksTable.merchantId, merchantsTable.id))
+      .where(where),
+    db.select({
+      link: paymentLinksTable,
+      merchantName: merchantsTable.businessName,
+      successfulPaymentCount: sql<number>`(SELECT COUNT(*) FROM transactions WHERE payment_link_id = ${paymentLinksTable.id} AND status = 'success')::int`,
+      pendingPaymentCount: sql<number>`(SELECT COUNT(*) FROM transactions WHERE payment_link_id = ${paymentLinksTable.id} AND status IN ('pending', 'pending_verification'))::int`,
+      failedPaymentCount: sql<number>`(SELECT COUNT(*) FROM transactions WHERE payment_link_id = ${paymentLinksTable.id} AND status = 'failed')::int`,
+      totalAttemptsCount: sql<number>`(SELECT COUNT(*) FROM transactions WHERE payment_link_id = ${paymentLinksTable.id})::int`,
+    })
+      .from(paymentLinksTable)
+      .leftJoin(merchantsTable, eq(paymentLinksTable.merchantId, merchantsTable.id))
+      .where(where)
+      .limit(limitNum).offset(offset)
+      .orderBy(desc(paymentLinksTable.createdAt)),
+    db.select({
+      status: paymentLinksTable.status,
+      cnt: count(),
+    })
+      .from(paymentLinksTable)
+      .where(accountScopeWhere)
+      .groupBy(paymentLinksTable.status),
+    db.select({
+      status: transactionsTable.status,
+      cnt: count(),
+    })
+      .from(transactionsTable)
+      .innerJoin(paymentLinksTable, eq(transactionsTable.paymentLinkId, paymentLinksTable.id))
+      .where(accountScopeWhere)
+      .groupBy(transactionsTable.status),
+  ]);
+
+  const total = countRows[0].total;
+  const summary = buildPaymentLinkSummary(linkStatusRows, txnStatusRows);
 
   res.json({
-    data: rows.map(r => serializeLink(r.link, r.merchantName, req, Number(r.paymentCount))),
-    total, page: pageNum, limit: limitNum,
+    data: rows.map(r => {
+      const breakdown = normalizeLinkPaymentBreakdown({
+        successful: r.successfulPaymentCount,
+        pending: r.pendingPaymentCount,
+        failed: r.failedPaymentCount,
+        total: r.totalAttemptsCount,
+      });
+      return serializeLink(r.link, r.merchantName, req, breakdown.successfulPaymentCount, breakdown);
+    }),
+    total,
+    page: pageNum,
+    limit: limitNum,
+    summary,
   });
 });
 
@@ -412,7 +465,10 @@ router.get("/:id", async (req, res) => {
   const rows = await db.select({
     link: paymentLinksTable,
     merchantName: merchantsTable.businessName,
-    paymentCount: sql<number>`(SELECT COUNT(*) FROM transactions WHERE payment_link_id = ${paymentLinksTable.id})::int`,
+    successfulPaymentCount: sql<number>`(SELECT COUNT(*) FROM transactions WHERE payment_link_id = ${paymentLinksTable.id} AND status = 'success')::int`,
+    pendingPaymentCount: sql<number>`(SELECT COUNT(*) FROM transactions WHERE payment_link_id = ${paymentLinksTable.id} AND status IN ('pending', 'pending_verification'))::int`,
+    failedPaymentCount: sql<number>`(SELECT COUNT(*) FROM transactions WHERE payment_link_id = ${paymentLinksTable.id} AND status = 'failed')::int`,
+    totalAttemptsCount: sql<number>`(SELECT COUNT(*) FROM transactions WHERE payment_link_id = ${paymentLinksTable.id})::int`,
   })
     .from(paymentLinksTable)
     .leftJoin(merchantsTable, eq(paymentLinksTable.merchantId, merchantsTable.id))
@@ -420,7 +476,13 @@ router.get("/:id", async (req, res) => {
     .limit(1);
 
   if (!rows.length) { res.status(404).json({ error: "Payment link not found" }); return; }
-  res.json(serializeLink(rows[0].link, rows[0].merchantName, req, Number(rows[0].paymentCount)));
+  const breakdown = normalizeLinkPaymentBreakdown({
+    successful: rows[0].successfulPaymentCount,
+    pending: rows[0].pendingPaymentCount,
+    failed: rows[0].failedPaymentCount,
+    total: rows[0].totalAttemptsCount,
+  });
+  res.json(serializeLink(rows[0].link, rows[0].merchantName, req, breakdown.successfulPaymentCount, breakdown));
 });
 
 // POST /api/payment-links
@@ -519,9 +581,21 @@ router.put("/:id", async (req, res) => {
   const [row] = await db.update(paymentLinksTable).set(update).where(and(...conds)).returning();
   if (!row) { res.status(404).json({ error: "Payment link not found" }); return; }
 
-  const [pcRow] = await db.select({ total: count() }).from(transactionsTable)
-    .where(eq(transactionsTable.paymentLinkId, id));
-  res.json(serializeLink(row, null, req, pcRow?.total ?? 0));
+  const pcRows = await db.select({
+    status: transactionsTable.status,
+    cnt: count(),
+  })
+    .from(transactionsTable)
+    .where(eq(transactionsTable.paymentLinkId, id))
+    .groupBy(transactionsTable.status);
+  const txnSummary = buildPaymentLinkSummary([], pcRows);
+  const breakdown = normalizeLinkPaymentBreakdown({
+    successful: txnSummary.successfulPayments,
+    pending: txnSummary.pendingPayments,
+    failed: txnSummary.failedPayments,
+    total: txnSummary.totalAttempts,
+  });
+  res.json(serializeLink(row, null, req, breakdown.successfulPaymentCount, breakdown));
 });
 
 // DELETE /api/payment-links/:id

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "wouter";
 import { RasoKartLogo } from "@/components/ui/rasokart-logo";
 import { useCompanySettings } from "@/lib/company-settings";
+import { buildWhatsAppUrl } from "@/lib/whatsapp";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -319,9 +320,9 @@ export default function ContactUs() {
                   </a>
                 )}
 
-                {whatsappPhone && (
+                {whatsappPhone && buildWhatsAppUrl(whatsappPhone) && (
                   <a
-                    href={`https://wa.me/91${whatsappPhone.replace(/\D/g, "")}`}
+                    href={buildWhatsAppUrl(whatsappPhone)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex items-center gap-3 group"

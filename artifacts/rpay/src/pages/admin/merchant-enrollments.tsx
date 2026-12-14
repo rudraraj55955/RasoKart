@@ -12,7 +12,10 @@
  */
 
 import { useState } from "react";
+import { Link } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { EnrollmentApiError, resolveEnrollmentViewState } from "@/lib/enrollment-access";
+import { getToken } from "@/lib/auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -84,7 +87,7 @@ const ENROLLMENT_BADGE: Record<string, { label: string; color: string; icon: Rea
 // ── API helpers ───────────────────────────────────────────────────────────────
 
 function adminHeaders(): Record<string, string> {
-  const token = localStorage.getItem("auth_token");
+  const token = getToken();
   return {
     "Content-Type": "application/json",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -94,8 +97,8 @@ function adminHeaders(): Record<string, string> {
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, { ...init, headers: { ...adminHeaders(), ...(init?.headers as Record<string, string> ?? {}) } });
   if (!r.ok) {
-    const err = await r.json().catch(() => ({ error: "Unknown error" }));
-    throw new Error((err as any).error ?? "Request failed");
+    const err = await r.json().catch(() => ({ error: r.status === 403 ? "Super Admin access required" : "Unknown error" }));
+    throw new EnrollmentApiError((err as any).error ?? "Request failed", r.status);
   }
   return r.json();
 }
@@ -112,6 +115,10 @@ function useEnrollments(status: string, page: number) {
         `/api/admin/merchant-enrollments?status=${encodeURIComponent(status)}&page=${page}&limit=25`
       ),
     staleTime: 30_000,
+    retry: (failureCount, err) =>
+      err instanceof EnrollmentApiError && (err.status === 401 || err.status === 403)
+        ? false
+        : failureCount < 2,
   });
 }
 
@@ -120,6 +127,10 @@ function usePendingCount() {
     queryKey: ["admin", "merchant-enrollments", "pending-count"],
     queryFn: () => apiFetch<{ count: number }>("/api/admin/merchant-enrollments/pending-count"),
     staleTime: 60_000,
+    retry: (failureCount, err) =>
+      err instanceof EnrollmentApiError && (err.status === 401 || err.status === 403)
+        ? false
+        : failureCount < 1,
   });
 }
 
@@ -310,7 +321,7 @@ export default function AdminMerchantEnrollments() {
   const [testingId, setTestingId] = useState<number | null>(null);
 
   const qc = useQueryClient();
-  const { data, isLoading, isFetching, refetch } = useEnrollments(statusFilter, page);
+  const { data, isLoading, isFetching, isError, error, refetch } = useEnrollments(statusFilter, page);
   const { data: pendingCountData } = usePendingCount();
   const updateStatus = useUpdateEnrollmentStatus();
   const testCredentials = useTestCredentials();
@@ -377,6 +388,13 @@ export default function AdminMerchantEnrollments() {
   }
 
   const totalPages = data?.totalPages ?? 1;
+  const viewState = resolveEnrollmentViewState({
+    isLoading,
+    isError,
+    error,
+    total: data?.total,
+    filteredCount: filtered.length,
+  });
 
   return (
     <div className="p-6 space-y-5 max-w-7xl mx-auto">
@@ -437,15 +455,41 @@ export default function AdminMerchantEnrollments() {
       <Card className="bg-zinc-900 border-zinc-800">
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-medium text-zinc-300">
-            {isLoading ? "Loading…" : `${data?.total ?? 0} enrollment${data?.total !== 1 ? "s" : ""}`}
+            {viewState.kind === "loading"
+              ? "Loading…"
+              : viewState.kind === "forbidden"
+                ? "Access Denied"
+                : viewState.kind === "error"
+                  ? "Unable to load enrollments"
+                  : `${data?.total ?? 0} enrollment${data?.total !== 1 ? "s" : ""}`}
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0">
-          {isLoading ? (
+          {viewState.kind === "loading" ? (
             <div className="flex items-center justify-center py-16 gap-2 text-zinc-500">
               <Loader2 className="w-5 h-5 animate-spin" /> Loading enrollments…
             </div>
-          ) : filtered.length === 0 ? (
+          ) : viewState.kind === "forbidden" ? (
+            <div className="flex flex-col items-center justify-center py-16 px-6 text-center" role="alert">
+              <div className="w-12 h-12 rounded-full bg-rose-500/10 border border-rose-500/30 flex items-center justify-center mb-3">
+                <ShieldOff className="w-6 h-6 text-rose-400" />
+              </div>
+              <p className="text-base font-semibold text-white">Super Admin Access Required</p>
+              <p className="text-sm text-zinc-400 mt-1 max-w-md">{viewState.message}</p>
+              <Button asChild variant="outline" size="sm" className="mt-4">
+                <Link href="/admin/dashboard">Back to Dashboard</Link>
+              </Button>
+            </div>
+          ) : viewState.kind === "error" ? (
+            <div className="flex flex-col items-center justify-center py-16 px-6 text-center" role="alert">
+              <AlertTriangle className="w-8 h-8 mb-2 text-amber-400" />
+              <p className="text-sm font-medium text-white">Could not load merchant enrollments</p>
+              <p className="text-xs text-zinc-400 mt-1 max-w-md">{viewState.message}</p>
+              <Button variant="outline" size="sm" className="mt-4 gap-1.5" onClick={() => refetch()}>
+                <RefreshCw className="w-3.5 h-3.5" /> Try Again
+              </Button>
+            </div>
+          ) : viewState.kind === "empty" ? (
             <div className="flex flex-col items-center justify-center py-16 text-zinc-500">
               <CheckCircle2 className="w-8 h-8 mb-2 text-zinc-600" />
               <p className="text-sm">No enrollments match this filter</p>
