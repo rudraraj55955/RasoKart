@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { EnrollmentApiError, resolveEnrollmentViewState } from "./enrollment-access.ts";
+import { EnrollmentApiError, resolveEnrollmentViewState } from "./enrollment-access";
 
 describe("enrollment-access", () => {
   it("classifies HTTP 403 as forbidden instead of 0 enrollments", () => {

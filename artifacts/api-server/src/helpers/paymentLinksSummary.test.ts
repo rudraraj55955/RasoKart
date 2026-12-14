@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { buildPaymentLinkSummary, normalizeLinkPaymentBreakdown } from "./paymentLinksSummary.ts";
+import { buildPaymentLinkSummary, normalizeLinkPaymentBreakdown } from "./paymentLinksSummary";
 
 describe("paymentLinksSummary", () => {
   it("computes account-wide link totals and isolates successful payments from failed/pending attempts", () => {

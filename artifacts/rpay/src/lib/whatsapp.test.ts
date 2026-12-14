@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { normalizeWhatsAppDigits, buildWhatsAppUrl } from "./whatsapp.ts";
+import { normalizeWhatsAppDigits, buildWhatsAppUrl } from "./whatsapp";
 
 describe("whatsapp link normalization", () => {
   it("strips stray leading 0 on Indian numbers so wa.me has no extra 0", () => {
