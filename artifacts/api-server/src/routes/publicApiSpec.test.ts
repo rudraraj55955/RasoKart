@@ -7,7 +7,7 @@ const input = {
   info: {version: "0.1.0"},
   paths: {
     "/healthz": {get: {operationId: "health", example: "strip-this"}},
-    "/auth/login": {post: {operationId: "merchantLogin"}},
+    "/auth/login": {post: {operationId: "merchantLogin", requestBody: {required: true, content: {"application/json": {schema: {type: "object"}}}}}},
     "/transactions": {get: {operationId: "list", responses: {"200": {$ref: "#/components/schemas/Txn"}}}, delete: {operationId: "privateDelete"}},
     "/admin/transactions": {get: {operationId: "adminList"}},
     "/iam/audit": {get: {operationId: "audit"}},
@@ -28,7 +28,11 @@ test("Postman shares the same allowlist; it does not target production by defaul
   const postman = publicPostman(spec);
   assert.equal(postman.item.length, 3);
   assert.equal(postman.variable.find(i => i.key === "base_url")?.value, "");
-  assert.equal(postman.item.find(i => i.request.url === "{{base_url}}/auth/login")?.request.auth, undefined);
+  const login = postman.item.find(i => i.request.url === "{{base_url}}/auth/login")?.request;
+  assert.equal(login?.auth, undefined);
+  assert.deepEqual(login?.header, [{key: "Content-Type", value: "application/json", type: "text"}]);
+  assert.equal((login?.body as {raw: string}).raw, "{{merchant_request_json}}");
+  assert.equal(postman.item.find(i => i.request.url === "{{base_url}}/transactions")?.request.body, undefined);
   assert.ok(postman.item.find(i => i.request.url === "{{base_url}}/transactions")?.request.auth);
 });
 

@@ -443,6 +443,14 @@ test("public developer docs share the merchant-only contract and do not target l
   expect(swaggerText).toContain("persistAuthorization: false");
   const collection = await postman.json();
   expect(collection.variable).toContainEqual({ key: "base_url", value: "" });
+  for (const path of ["/auth/login", "/payment-links"]) {
+    expect(spec.paths[path].post.requestBody.content["application/json"]).toBeDefined();
+    const entry = collection.item.find((item: {request: {method: string; url: string}}) =>
+      item.request.method === "POST" && item.request.url === "{{base_url}}" + path
+    );
+    expect(entry.request.header).toContainEqual({key: "Content-Type", value: "application/json", type: "text"});
+    expect(entry.request.body).toMatchObject({mode: "raw", raw: "{{merchant_request_json}}"});
+  }
   const methods = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD", "TRACE"]);
   const expected = Object.entries(spec.paths).flatMap(([path, definition]) =>
     Object.keys(definition as object)

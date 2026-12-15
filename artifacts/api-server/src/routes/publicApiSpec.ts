@@ -92,12 +92,17 @@ export function publicApiSpec(input: unknown) {
 
 export function publicPostman(spec: ReturnType<typeof publicApiSpec>) {
   return {
-    info: {name: "RasoKart Merchant API", schema: "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+    info: {name: "RasoKart Merchant API", description: "Starter collection. Set base_url to an authorized test environment and fill JSON request bodies using the public merchant OpenAPI schema before sending. Never save real credentials in a shared collection.", schema: "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
     variable: [{key: "base_url", value: ""}, {key: "merchant_token", value: ""}],
     item: Object.entries(spec.paths).flatMap(([url, ops]) => Object.entries(object(ops)).flatMap(([method, value]) => {
       if (method === "parameters") return [];
       const op = object(value);
       const request: Obj = {method: method.toUpperCase(), url: "{{base_url}}" + url.replace(/\{([^}]+)\}/g, "{{$1}}")};
+      if (Object.hasOwn(object(object(op.requestBody).content), "application/json")) {
+        request.header = [{key: "Content-Type", value: "application/json", type: "text"}];
+        request.body = {mode: "raw", raw: '{{merchant_request_json}}', options: {raw: {language: "json"}}};
+        request.description = "Replace the raw body with JSON matching this operation in the public merchant OpenAPI spec, or set merchant_request_json locally for this request.";
+      }
       const requirements = op.security ?? spec.security;
       if (Array.isArray(requirements) && requirements.some(entry => Object.hasOwn(object(entry), "bearerAuth"))) {
         request.auth = {type: "bearer", bearer: [{key: "token", value: "{{merchant_token}}", type: "string"}]};
