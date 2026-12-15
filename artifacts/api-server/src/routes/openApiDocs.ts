@@ -17,6 +17,7 @@
 
 import { Router, type Request, type Response } from "express";
 import fs from "fs";
+import { load as loadYaml, dump as dumpYaml } from "js-yaml";
 import path from "path";
 import { fileURLToPath } from "url";
 
@@ -25,8 +26,7 @@ import { publicApiSpec, publicPostman } from "./publicApiSpec";
 const router = Router();
 
 function merchantSpec() {
-  const jsYaml = require("js-yaml") as { load: (s: string) => unknown };
-  return publicApiSpec(jsYaml.load(fs.readFileSync(SPEC_PATH, "utf-8")));
+  return publicApiSpec(loadYaml(fs.readFileSync(SPEC_PATH, "utf-8")));
 }
 
 /**
@@ -59,8 +59,7 @@ router.get("/openapi.yaml", (_req: Request, res: Response) => {
   res.setHeader("Content-Type", "application/yaml; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
   try {
-    const jsYaml = require("js-yaml") as { dump: (s: unknown, options?: { noRefs: boolean }) => string };
-    res.send(jsYaml.dump(merchantSpec(), { noRefs: true }));
+    res.send(dumpYaml(merchantSpec(), { noRefs: true }));
   } catch {
     res.status(500).json({ error: "OpenAPI specification not available" });
   }
