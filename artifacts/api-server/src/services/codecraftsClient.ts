@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { BankingCommissionSlab, BankingProviderConfig } from "@workspace/db";
 import { decryptSecret } from "../helpers/cryptoUtils";
+import { ipv4HttpRequest } from "./ipv4HttpRequest";
 
 export type BankingServiceType = "recharge" | "bbps" | "aeps_payout" | "dmt" | "aeps";
 
@@ -196,10 +197,8 @@ async function callUpstreamJson<T>(
     };
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 25_000);
   try {
-    const res = await fetch(`${ctx.baseUrl}${path}`, {
+    const res = await ipv4HttpRequest(`${ctx.baseUrl}${path}`, {
       method,
       headers: {
         "X-API-KEY": ctx.apiKey,
@@ -207,10 +206,10 @@ async function callUpstreamJson<T>(
         ...(method === "POST" ? { "Content-Type": "application/json" } : {}),
       },
       ...(method === "POST" && body ? { body: JSON.stringify(body) } : {}),
-      signal: controller.signal,
+      timeoutMs: 25_000,
     });
 
-    const text = await res.text();
+    const text = res.text;
     let parsed: any = null;
     try {
       parsed = text ? JSON.parse(text) : null;
@@ -255,8 +254,6 @@ async function callUpstreamJson<T>(
         ? "Upstream gateway timed out — please run status check before retrying."
         : `Upstream network error: ${err?.message ?? "unknown"}`,
     };
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -280,20 +277,18 @@ async function callUpstreamForm<T>(
     if (v !== undefined && v !== null) form.append(k, String(v));
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 25_000);
   try {
-    const res = await fetch(`${ctx.baseUrl}${path}`, {
+    const res = await ipv4HttpRequest(`${ctx.baseUrl}${path}`, {
       method: "POST",
       headers: {
         "X-API-KEY": ctx.apiKey,
         Accept: "application/json",
       },
-      body: form,
-      signal: controller.signal,
+      form,
+      timeoutMs: 25_000,
     });
 
-    const text = await res.text();
+    const text = res.text;
     let parsed: any = null;
     try {
       parsed = text ? JSON.parse(text) : null;
@@ -338,8 +333,6 @@ async function callUpstreamForm<T>(
         ? "Upstream gateway timed out — please run status check before retrying."
         : `Upstream network error: ${err?.message ?? "unknown"}`,
     };
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -420,20 +413,16 @@ export async function detectServerOutgoingIp(): Promise<{ ip: string | null; sou
     },
   ];
   for (const s of sources) {
-    const controller = new AbortController();
-    const t = setTimeout(() => controller.abort(), 5000);
     try {
-      const res = await fetch(s.url, { signal: controller.signal });
+      const res = await ipv4HttpRequest(s.url, { method: "GET", timeoutMs: 5_000 });
       if (res.ok) {
-        const ip = s.parse(await res.text());
+        const ip = s.parse(res.text);
         if (ip && /^[0-9a-fA-F:.]{7,45}$/.test(ip)) {
           return { ip, source: s.url };
         }
       }
     } catch {
       // fall through to next provider
-    } finally {
-      clearTimeout(t);
     }
   }
   return { ip: null, source: "unavailable" };
