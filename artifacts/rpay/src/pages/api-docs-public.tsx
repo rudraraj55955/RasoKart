@@ -591,7 +591,7 @@ export default function ApiDocsPublic() {
               <div className="space-y-3">
                 <h3 className="text-base font-semibold">Postman Collection</h3>
                 <p className="text-sm text-muted-foreground">
-                  Import the curated Postman collection to test the key merchant APIs.
+                  Import the merchant starter collection. Write requests need a JSON body from the matching OpenAPI operation.
                   Variables: <code className="bg-card border border-border/40 px-1 rounded text-xs">{"{{base_url}}"}</code>{" "}
                   <code className="bg-card border border-border/40 px-1 rounded text-xs">{"{{merchant_token}}"}</code>{" "}
                   <code className="bg-card border border-border/40 px-1 rounded text-xs">{"{{merchant_id}}"}</code>
@@ -599,10 +599,10 @@ export default function ApiDocsPublic() {
                 <div className="bg-card/80 border border-border/60 rounded-lg p-4 text-sm space-y-2">
                   <p className="font-medium">To import into Postman:</p>
                   <ol className="space-y-1 text-muted-foreground text-xs list-decimal list-inside">
-                    <li>Download <code className="text-cyan-400">rasokart.postman_collection.json</code> from the RasoKart GitHub repository</li>
+                    <li><a className="text-cyan-400 underline" href="/api/postman-collection">Download the merchant Postman collection</a></li>
                     <li>Open Postman → Import → Upload File</li>
                     <li>Or: <strong>Import from OpenAPI</strong> using <code className="text-cyan-400">{OPENAPI_YAML_URL}</code></li>
-                    <li>Set <code className="text-cyan-400">{"{{base_url}}"}</code> to <code className="text-cyan-400">{BASE_URL}</code></li>
+                    <li>Set <code className="text-cyan-400">{"{{base_url}}"}</code> to the API base URL of your authorized test environment</li>
                     <li>Run <code className="text-cyan-400">POST {"{{base_url}}"}/auth/login</code> and copy the token to <code className="text-cyan-400">{"{{merchant_token}}"}</code></li>
                   </ol>
                 </div>

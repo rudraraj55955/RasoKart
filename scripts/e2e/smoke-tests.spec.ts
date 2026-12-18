@@ -417,3 +417,48 @@ test("Enrollment Review renders Access Denied on 403 and Merchant Payment Links 
   await expect(aPage.getByText("0 enrollments")).toHaveCount(0);
   await aCtx.close();
 });
+
+test("public developer docs share the merchant-only contract and do not target live Postman writes", async ({ request }) => {
+  const [json, yaml, swagger, postman] = await Promise.all([
+    request.get(`${API}/openapi.json`),
+    request.get(`${API}/openapi.yaml`),
+    request.get(`${API}/swagger`),
+    request.get(`${API}/postman-collection`),
+  ]);
+  for (const response of [json, yaml, swagger, postman]) {
+    expect(response.status(), response.url()).toBe(200);
+    expect(response.headers()["cache-control"]).toContain("no-store");
+  }
+  const spec = await json.json();
+  expect(spec.info.title).toBe("RasoKart Merchant API");
+  expect(spec.paths["/merchant/payin/orders"].post).toBeDefined();
+  expect(spec.paths["/auth/login"].post).toBeDefined();
+  expect(Object.keys(spec.paths).some((path) => /^\/(admin|super-admin|iam)(\/|$)/.test(path))).toBe(false);
+  const yamlText = await yaml.text();
+  expect(yamlText).toContain("/merchant/payin/orders:");
+  expect(yamlText).not.toMatch(/^\s+\/(admin|super-admin|iam)(\/|:)/m);
+  const swaggerText = await swagger.text();
+  expect(swaggerText).toContain('url: "/api/openapi.yaml"');
+  expect(swaggerText).toContain("supportedSubmitMethods: []");
+  expect(swaggerText).toContain("persistAuthorization: false");
+  const collection = await postman.json();
+  expect(collection.variable).toContainEqual({ key: "base_url", value: "" });
+  for (const path of ["/auth/login", "/payment-links"]) {
+    expect(spec.paths[path].post.requestBody.content["application/json"]).toBeDefined();
+    const entry = collection.item.find((item: {request: {method: string; url: string}}) =>
+      item.request.method === "POST" && item.request.url === "{{base_url}}" + path
+    );
+    expect(entry.request.header).toContainEqual({key: "Content-Type", value: "application/json", type: "text"});
+    expect(entry.request.body).toMatchObject({mode: "raw", raw: "{{merchant_request_json}}"});
+  }
+  const methods = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD", "TRACE"]);
+  const expected = Object.entries(spec.paths).flatMap(([path, definition]) =>
+    Object.keys(definition as object)
+      .map(method => method.toUpperCase()).filter(method => methods.has(method))
+      .map(method => method + " {{base_url}}" + path.replace(/\{([^}]+)\}/g, "{{$1}}"))
+  ).sort();
+  const actual = collection.item.map((item: {request: {method: string; url: string}}) =>
+    item.request.method + " " + item.request.url
+  ).sort();
+  expect(actual).toEqual(expected);
+});

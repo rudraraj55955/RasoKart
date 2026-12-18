@@ -1,7 +1,7 @@
 /**
  * openApiDocs.ts
  *
- * Serves the RasoKart OpenAPI 3.1.0 specification and an embedded Swagger UI.
+ * Serves the allowlisted RasoKart Merchant API specification and an embedded Swagger UI.
  *
  * Routes (all public — no auth required):
  *   GET /api/openapi.yaml           — raw YAML spec (for Postman, code-gen, AI tools)
@@ -10,17 +10,24 @@
  *   GET /api/postman-collection     — Postman collection JSON (download)
  *
  * Security:
- *   - CORS is set to * for spec endpoints (standard practice for public API specs)
+ *   - CORS is set to * for filtered spec endpoints (standard practice for public API specs)
  *   - Swagger UI disables "Try it out" to prevent accidental live calls
  *   - No credentials, secrets, or private config are exposed
  */
 
 import { Router, type Request, type Response } from "express";
 import fs from "fs";
+import { load as loadYaml, dump as dumpYaml } from "js-yaml";
 import path from "path";
 import { fileURLToPath } from "url";
 
+import { publicApiSpec, publicPostman } from "./publicApiSpec";
+
 const router = Router();
+
+function merchantSpec() {
+  return publicApiSpec(loadYaml(fs.readFileSync(SPEC_PATH, "utf-8")));
+}
 
 /**
  * Resolve path to openapi.yaml.
@@ -46,29 +53,13 @@ function resolveSpecPath(): string {
 
 const SPEC_PATH = resolveSpecPath();
 
-function resolvePostmanCollectionPath(): string {
-  try {
-    const esmDirname = path.dirname(fileURLToPath(import.meta.url));
-    const fromEsm = path.resolve(esmDirname, "../../../../lib/api-spec/rasokart.postman_collection.json");
-    if (fs.existsSync(fromEsm)) return fromEsm;
-  } catch {
-    // fall through
-  }
-  const fromCwd = path.resolve(process.cwd(), "../../lib/api-spec/rasokart.postman_collection.json");
-  if (fs.existsSync(fromCwd)) return fromCwd;
-  return path.resolve(process.cwd(), "lib/api-spec/rasokart.postman_collection.json");
-}
-
-const POSTMAN_COLLECTION_PATH = resolvePostmanCollectionPath();
-
 // ── GET /api/openapi.yaml ─────────────────────────────────────────────────────
 router.get("/openapi.yaml", (_req: Request, res: Response) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Content-Type", "application/yaml; charset=utf-8");
-  res.setHeader("Cache-Control", "public, max-age=300");
+  res.setHeader("Cache-Control", "no-store");
   try {
-    const yaml = fs.readFileSync(SPEC_PATH, "utf-8");
-    res.send(yaml);
+    res.send(dumpYaml(merchantSpec(), { noRefs: true }));
   } catch {
     res.status(500).json({ error: "OpenAPI specification not available" });
   }
@@ -78,14 +69,9 @@ router.get("/openapi.yaml", (_req: Request, res: Response) => {
 router.get("/openapi.json", (_req: Request, res: Response) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Content-Type", "application/json; charset=utf-8");
-  res.setHeader("Cache-Control", "public, max-age=300");
+  res.setHeader("Cache-Control", "no-store");
   try {
-    const yamlText = fs.readFileSync(SPEC_PATH, "utf-8");
-    // js-yaml is available in the workspace (node_modules/js-yaml@4.1.1)
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const jsYaml = require("js-yaml") as { load: (s: string) => unknown };
-    const parsed = jsYaml.load(yamlText);
-    res.json(parsed);
+    res.json(merchantSpec());
   } catch {
     res.status(500).json({ error: "OpenAPI specification not available" });
   }
@@ -96,10 +82,9 @@ router.get("/postman-collection", (_req: Request, res: Response) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Content-Disposition", 'attachment; filename="rasokart.postman_collection.json"');
-  res.setHeader("Cache-Control", "public, max-age=300");
+  res.setHeader("Cache-Control", "no-store");
   try {
-    const json = fs.readFileSync(POSTMAN_COLLECTION_PATH, "utf-8");
-    res.send(json);
+    res.json(publicPostman(merchantSpec()));
   } catch {
     res.status(500).json({ error: "Postman collection not available" });
   }
@@ -219,8 +204,8 @@ router.get("/swagger", (_req: Request, res: Response) => {
         // Read-only — no live API calls from docs page
         tryItOutEnabled: false,
         supportedSubmitMethods: [],
-        // Persist auth across page refreshes (for copy-paste demos)
-        persistAuthorization: true,
+        // Never persist credentials in the public docs viewer.
+        persistAuthorization: false,
         tagsSorter: "alpha",
         operationsSorter: "alpha",
         defaultModelsExpandDepth: 1,
@@ -231,7 +216,7 @@ router.get("/swagger", (_req: Request, res: Response) => {
 </body>
 </html>`;
   res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.setHeader("Cache-Control", "public, max-age=300");
+  res.setHeader("Cache-Control", "no-store");
   res.send(html);
 });
 
