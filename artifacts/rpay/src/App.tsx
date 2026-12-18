@@ -26,6 +26,7 @@ import Landing from "@/pages/landing";
 import UpiCollectionApi from "@/pages/upi-collection-api";
 import WhitelabelSolutions from "@/pages/whitelabel-solutions";
 import PrivacyPolicy from "@/pages/privacy-policy";
+import AccountDeletionPage from "@/pages/account-deletion";
 
 // Legal / Policy Pages
 import TermsAndConditions from "@/pages/terms-and-conditions";
@@ -674,6 +675,8 @@ function Router() {
 
       {/* Legal pages */}
       <Route path="/privacy-policy" component={PrivacyPolicy} />
+      <Route path="/account-deletion" component={AccountDeletionPage} />
+      <Route path="/delete-account"><Redirect to="/account-deletion" /></Route>
       <Route path="/terms-and-conditions" component={TermsAndConditions} />
       <Route path="/refund-cancellation-policy" component={RefundCancellationPolicy} />
       <Route path="/service-delivery-policy" component={ServiceDeliveryPolicy} />

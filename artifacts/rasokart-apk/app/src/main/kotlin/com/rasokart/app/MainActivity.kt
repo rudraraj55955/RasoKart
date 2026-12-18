@@ -29,11 +29,13 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.ProgressBar
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import org.json.JSONArray
 import org.json.JSONObject
@@ -42,10 +44,16 @@ import java.util.UUID
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var rootContainer: View
     private lateinit var webView: WebView
     private lateinit var swipeRefresh: SwipeRefreshLayout
     private lateinit var progressBar: ProgressBar
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+
+    // On-demand WebView permission callbacks (Play Store friendly — never blast all permissions on launch)
+    private var pendingGeoOrigin: String? = null
+    private var pendingGeoCallback: GeolocationPermissions.Callback? = null
+    private var pendingCameraRequest: PermissionRequest? = null
 
     // Tracks an in-flight UIDAI RD Service capture request from WebView JS
     @Volatile
@@ -81,27 +89,88 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+    private val locationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+            val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+            val origin = pendingGeoOrigin
+            val cb = pendingGeoCallback
+            pendingGeoOrigin = null
+            pendingGeoCallback = null
+            if (origin != null && cb != null) {
+                cb.invoke(origin, granted && isTrustedOrigin(origin), false)
+            }
+        }
+
+    private val cameraPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val req = pendingCameraRequest
+            pendingCameraRequest = null
+            if (req != null) {
+                if (granted && isTrustedOrigin(req.origin?.toString())) {
+                    req.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+                } else {
+                    req.deny()
+                }
+            }
+        }
+
+    private val bluetoothPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (!granted) {
+                Toast.makeText(this, "Grant Bluetooth permission to print receipts.", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
 
         clearCacheOnFirstLaunch()
-        requestRuntimePermissions()
+        requestNotificationPermissionIfNeeded()
 
         setContentView(R.layout.activity_main)
 
-        webView      = findViewById(R.id.webview)
-        swipeRefresh = findViewById(R.id.swipe_refresh)
-        progressBar  = findViewById(R.id.progress_bar)
+        rootContainer = findViewById(R.id.root_container)
+        webView       = findViewById(R.id.webview)
+        swipeRefresh  = findViewById(R.id.swipe_refresh)
+        progressBar   = findViewById(R.id.progress_bar)
+
+        // Android 15 (API 35) edge-to-edge safe inset padding
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()
+            )
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
 
         setupWebView()
         setupSwipeRefresh()
+        setupBackNavigation()
 
         if (savedInstanceState == null) {
             webView.loadUrl(APP_URL)
         } else {
             webView.restoreState(savedInstanceState)
         }
+    }
+
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (webView.canGoBack()) {
+                    webView.goBack()
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled = true
+                }
+            }
+        })
     }
 
     private fun isTrustedOrigin(rawUrl: String?): Boolean {
@@ -119,38 +188,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun requestRuntimePermissions() {
-        val needed = buildList {
-            if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA)
-                != PackageManager.PERMISSION_GRANTED
-            ) add(Manifest.permission.CAMERA)
-
-            val hasFineLocation =
-                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) ==
-                    PackageManager.PERMISSION_GRANTED
-            val hasCoarseLocation =
-                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION) ==
-                    PackageManager.PERMISSION_GRANTED
-            if (!hasFineLocation || !hasCoarseLocation) {
-                // Android 12+ requires requesting coarse and fine location permissions together
-                add(Manifest.permission.ACCESS_COARSE_LOCATION)
-                add(Manifest.permission.ACCESS_FINE_LOCATION)
-            }
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.BLUETOOTH_CONNECT)
-                != PackageManager.PERMISSION_GRANTED
-            ) add(Manifest.permission.BLUETOOTH_CONNECT)
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                ContextCompat.checkSelfPermission(
-                    this@MainActivity, Manifest.permission.POST_NOTIFICATIONS
-                ) != PackageManager.PERMISSION_GRANTED
-            ) add(Manifest.permission.POST_NOTIFICATIONS)
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        if (needed.isNotEmpty()) {
-            ActivityCompat.requestPermissions(this, needed.toTypedArray(), RC_PERMISSIONS)
-        }
+    }
+
+    private fun hasLocationPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
     }
 
     private fun injectNativeBridgeShims(view: WebView, url: String?) {
@@ -245,7 +296,12 @@ class MainActivity : AppCompatActivity() {
         @SuppressLint("MissingPermission")
         fun listPairedPrinters(): String {
             if (!isTrustedOrigin(currentPageUrl)) return "[]"
-            if (!hasBluetoothPermission()) return "[]"
+            if (!hasBluetoothPermission()) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    runOnUiThread { bluetoothPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT) }
+                }
+                return "[]"
+            }
             val adapter = getBluetoothAdapter() ?: return "[]"
             val arr = JSONArray()
             runCatching {
@@ -266,7 +322,11 @@ class MainActivity : AppCompatActivity() {
             if (receiptText.isBlank()) return false
             if (!hasBluetoothPermission()) {
                 runOnUiThread {
-                    Toast.makeText(this@MainActivity, "Grant Bluetooth permission to print receipts.", Toast.LENGTH_SHORT).show()
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        bluetoothPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                    } else {
+                        Toast.makeText(this@MainActivity, "Grant Bluetooth permission to print receipts.", Toast.LENGTH_SHORT).show()
+                    }
                 }
                 return false
             }
@@ -278,7 +338,6 @@ class MainActivity : AppCompatActivity() {
                 return false
             }
 
-            // Verify origin on main thread before dispatching background print
             runOnUiThread {
                 if (!isTrustedOrigin(webView.url)) return@runOnUiThread
                 Thread {
@@ -301,7 +360,6 @@ class MainActivity : AppCompatActivity() {
                         socket.use { s ->
                             s.connect()
                             val out = s.outputStream
-                            // ESC @ (init printer) + UTF-8 receipt text + feed
                             out.write(byteArrayOf(0x1B, 0x40))
                             out.write(receiptText.toByteArray(StandardCharsets.UTF_8))
                             out.write(byteArrayOf(0x0A, 0x0A, 0x0A))
@@ -343,13 +401,13 @@ class MainActivity : AppCompatActivity() {
             javaScriptEnabled        = true
             domStorageEnabled        = true
             databaseEnabled          = true
-            allowFileAccess          = true
+            allowFileAccess          = false
             allowContentAccess       = true
             setGeolocationEnabled(true)
             loadsImagesAutomatically = true
             mixedContentMode         = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             cacheMode                = WebSettings.LOAD_DEFAULT
-            userAgentString          = "$userAgentString RasoKartApp/2.0.0"
+            userAgentString          = "$userAgentString RasoKartApp/2.1.0"
         }
 
         webView.addJavascriptInterface(AndroidNativeBridge(), "RasoKartAndroidNative")
@@ -406,20 +464,43 @@ class MainActivity : AppCompatActivity() {
                 origin: String?,
                 callback: GeolocationPermissions.Callback
             ) {
-                if (isTrustedOrigin(origin)) {
+                if (!isTrustedOrigin(origin)) {
+                    callback.invoke(origin, false, false)
+                    return
+                }
+                if (hasLocationPermission()) {
                     callback.invoke(origin, true, false)
                 } else {
-                    callback.invoke(origin, false, false)
+                    pendingGeoOrigin = origin
+                    pendingGeoCallback = callback
+                    locationPermissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                        )
+                    )
                 }
             }
 
             override fun onPermissionRequest(request: PermissionRequest) {
                 val allowed = arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
-                if (isTrustedOrigin(request.origin?.toString())) {
-                    val granted = request.resources.filter { it in allowed }.toTypedArray()
-                    if (granted.isNotEmpty()) request.grant(granted) else request.deny()
-                } else {
+                if (!isTrustedOrigin(request.origin?.toString())) {
                     request.deny()
+                    return
+                }
+                val wantsCamera = request.resources.any { it in allowed }
+                if (!wantsCamera) {
+                    request.deny()
+                    return
+                }
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) ==
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+                } else {
+                    pendingCameraRequest?.deny()
+                    pendingCameraRequest = request
+                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                 }
             }
         }
@@ -448,11 +529,6 @@ class MainActivity : AppCompatActivity() {
         swipeRefresh.setOnRefreshListener { webView.reload() }
     }
 
-    @Suppress("OVERRIDE_DEPRECATION")
-    override fun onBackPressed() {
-        if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
-    }
-
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         webView.saveState(outState)
@@ -461,8 +537,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val APP_URL              = "https://rasokart.com"
         private const val PREFS_NAME           = "rasokart_prefs"
-        private const val KEY_CACHE_CLEARED    = "cache_cleared_v3"
-        private const val RC_PERMISSIONS       = 100
+        private const val KEY_CACHE_CLEARED    = "cache_cleared_v4"
         private const val ACTION_UIDAI_CAPTURE = "in.gov.uidai.rdservice.fp.CAPTURE"
         private val SPP_UUID: UUID             = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
         private val TRUSTED_HOSTS              = setOf("rasokart.com", "www.rasokart.com", "superadmin.rasokart.com")

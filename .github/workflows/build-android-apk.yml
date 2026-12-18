@@ -1,4 +1,4 @@
-name: Build RasoKart Android APK
+name: Build RasoKart Android APK & Play Store AAB
 
 on:
   workflow_dispatch:
@@ -17,8 +17,8 @@ permissions:
   contents: read
 
 jobs:
-  build-apk:
-    name: Assemble Android APK (v2.0.0)
+  build-android:
+    name: Build Android APK & Play Store AAB (v2.1.0, API 35)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -30,18 +30,50 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle 8.5
+      - name: Setup Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.5'
+          gradle-version: '8.9'
+
+      - name: Decode Play Store Upload Keystore (when secrets are configured)
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "${RUNNER_TEMP}/rasokart-upload.jks"
+            echo "RASOKART_KEYSTORE_PATH=${RUNNER_TEMP}/rasokart-upload.jks" >> "$GITHUB_ENV"
+            echo "RASOKART_KEYSTORE_PASSWORD=${ANDROID_KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "RASOKART_KEY_ALIAS=${ANDROID_KEY_ALIAS}" >> "$GITHUB_ENV"
+            echo "RASOKART_KEY_PASSWORD=${ANDROID_KEY_PASSWORD}" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Release signing enabled via GitHub Secrets."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "Play Store signing secrets not set — building unsigned release AAB for build verification."
+          fi
 
       - name: Build Debug APK
         working-directory: artifacts/rasokart-apk
         run: gradle assembleDebug --no-daemon --stacktrace
 
-      - name: Upload RasoKart APK Artifact
+      - name: Build Play Store Release AAB (API 35 + R8)
+        working-directory: artifacts/rasokart-apk
+        run: gradle bundleRelease --no-daemon --stacktrace
+
+      - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: rasokart-android-v2.0.0-debug-apk
+          name: rasokart-android-v2.1.0-debug-apk
           path: artifacts/rasokart-apk/app/build/outputs/apk/debug/*.apk
+          retention-days: 30
+
+      - name: Upload Play Store Release AAB Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rasokart-android-v2.1.0-playstore-aab
+          path: artifacts/rasokart-apk/app/build/outputs/bundle/release/*.aab
           retention-days: 30
