@@ -4,6 +4,7 @@ import {
   type CodeCraftsClientContext,
   type CodeCraftsResult,
 } from "./codecraftsClient";
+import { ipv4HttpRequest } from "./ipv4HttpRequest";
 
 /**
  * Standard UIDAI RD Service biometric capture payload required by
@@ -175,10 +176,8 @@ async function callJson<T>(
     };
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 30_000);
   try {
-    const res = await fetch(`${ctx.baseUrl}${path}`, {
+    const res = await ipv4HttpRequest(`${ctx.baseUrl}${path}`, {
       method,
       headers: {
         "X-API-KEY": ctx.apiKey,
@@ -186,10 +185,10 @@ async function callJson<T>(
         ...(method === "POST" ? { "Content-Type": "application/json" } : {}),
       },
       ...(method === "POST" && body ? { body: JSON.stringify(body) } : {}),
-      signal: controller.signal,
+      timeoutMs: 30_000,
     });
 
-    const text = await res.text();
+    const text = res.text;
     let parsed: any = null;
     try {
       parsed = text ? JSON.parse(text) : null;
@@ -251,8 +250,6 @@ async function callJson<T>(
         ? "Upstream gateway timed out — please verify status before retrying."
         : `Upstream network error: ${err?.message ?? "unknown"}`,
     };
-  } finally {
-    clearTimeout(timer);
   }
 }
 
