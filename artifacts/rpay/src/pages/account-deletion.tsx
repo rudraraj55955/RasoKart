@@ -1,6 +1,6 @@
 import { Link } from "wouter";
 import { Trash2, ShieldCheck, Clock, Mail, FileCheck2, AlertTriangle, HelpCircle } from "lucide-react";
-import { LegalLayout, SectionAnchor, SectionHeading, Bullet, InfoBox, type LegalSection } from "@/components/layout/legal-layout";
+import LegalLayout, { SectionAnchor, SectionHeading, Bullet, InfoBox, type LegalSection } from "@/components/layout/legal-layout";
 import { useCompanySettings, LEGAL_COMPANY_NAME, COMPANY_CIN, COMPANY_REGISTERED_ADDRESS } from "@/lib/company-settings";
 import { SUPPORT_EMAIL } from "@/lib/support-config";
 
