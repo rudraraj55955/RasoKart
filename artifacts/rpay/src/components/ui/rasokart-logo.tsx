@@ -7,8 +7,9 @@ interface RasoKartLogoProps {
 
 export function RasoKartLogo({ size = 32, className = "" }: RasoKartLogoProps) {
   const uid = useId().replace(/:/g, "");
-  const bgGradId = `rk-grad-bg-${uid}`;
-  const textGradId = `rk-grad-text-${uid}`;
+  const borderGradId = `rk-grad-border-${uid}`;
+  const sheenGradId = `rk-grad-sheen-${uid}`;
+  const clipId = `rk-clip-${uid}`;
 
   return (
     <svg
@@ -20,30 +21,32 @@ export function RasoKartLogo({ size = 32, className = "" }: RasoKartLogoProps) {
       className={className}
       aria-label="RasoKart Logo"
     >
-      <rect width="180" height="180" rx="36" fill="#0f172a" />
-      <rect x="4" y="4" width="172" height="172" rx="33" fill={`url(#${bgGradId})`} opacity="0.2" />
       <defs>
-        <linearGradient id={bgGradId} x1="0" y1="0" x2="180" y2="180" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#06b6d4" />
-          <stop offset="100%" stopColor="#0891b2" />
+        <linearGradient id={borderGradId} x1="0" y1="0" x2="180" y2="180" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#6366f1" stopOpacity="0.45" />
+          <stop offset="50%" stopColor="#06b6d4" stopOpacity="0.5" />
+          <stop offset="100%" stopColor="#10b981" stopOpacity="0.45" />
         </linearGradient>
-        <linearGradient id={textGradId} x1="30" y1="50" x2="150" y2="130" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#67e8f9" />
-          <stop offset="100%" stopColor="#06b6d4" />
+        <linearGradient id={sheenGradId} x1="0" y1="0" x2="0" y2="180" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.35" />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
         </linearGradient>
+        <clipPath id={clipId}>
+          <rect x="4" y="4" width="172" height="172" rx="36" />
+        </clipPath>
       </defs>
-      <text
-        x="18"
-        y="128"
-        fontFamily="system-ui, -apple-system, sans-serif"
-        fontWeight="800"
-        fontSize="105"
-        fill={`url(#${textGradId})`}
-        letterSpacing="-4"
-      >
-        RK
-      </text>
-      <circle cx="152" cy="42" r="10" fill="#06b6d4" opacity="0.95" />
+      <rect width="180" height="180" rx="40" fill="#ffffff" />
+      <image
+        href="/brand/rk-ribbon-icon-512.png"
+        x="8"
+        y="8"
+        width="164"
+        height="164"
+        preserveAspectRatio="xMidYMid meet"
+        clipPath={`url(#${clipId})`}
+      />
+      <rect x="2" y="2" width="176" height="176" rx="38" fill={`url(#${sheenGradId})`} opacity="0.18" />
+      <rect x="2" y="2" width="176" height="176" rx="38" stroke={`url(#${borderGradId})`} strokeWidth="4" />
     </svg>
   );
 }
