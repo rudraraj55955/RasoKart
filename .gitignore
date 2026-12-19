@@ -57,3 +57,12 @@ backups/
 *.sql.gz
 scripts/test-results/
 .github-sync-divergence-state.json
+
+# Android signing secrets & local Gradle build outputs — never commit
+*.jks
+*.keystore
+keystore.properties
+artifacts/rasokart-apk/local.properties
+artifacts/rasokart-apk/.gradle/
+artifacts/rasokart-apk/build/
+artifacts/rasokart-apk/app/build/

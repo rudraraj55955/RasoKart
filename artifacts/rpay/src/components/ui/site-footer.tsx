@@ -92,6 +92,7 @@ const companyLinks = [
 
 const legalLinks = [
   { label: "Privacy Policy", href: "/privacy-policy" },
+  { label: "Account Deletion", href: "/account-deletion" },
   { label: "Terms & Conditions", href: "/terms-and-conditions" },
   { label: "Refund & Cancellation", href: "/refund-cancellation-policy" },
   { label: "Cookie Policy", href: "/cookie-policy" },

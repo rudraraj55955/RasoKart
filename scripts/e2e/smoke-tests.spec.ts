@@ -369,6 +369,10 @@ test("Public /whitelabel-solutions renders and /contact-us WhatsApp link strips 
   await expect(waLink).toBeVisible({ timeout: 15_000 });
   await expect(waLink).toHaveAttribute("href", "https://wa.me/919876543210");
 
+  await page.goto(`${BASE}/account-deletion`);
+  await expect(page.getByRole("heading", { name: "Account & Data Deletion" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/com\.rasokart\.app/i)).toBeVisible();
+
   await ctx.close();
   expect(errors).toHaveLength(0);
 });
