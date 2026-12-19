@@ -13,7 +13,7 @@
     <!-- Splash screen theme — postSplashScreenTheme transitions to Theme.RasoKart -->
     <style name="Theme.RasoKart.SplashScreen" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splash_background</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_logo_rk</item>
         <item name="windowSplashScreenAnimationDuration">600</item>
         <item name="postSplashScreenTheme">@style/Theme.RasoKart</item>
     </style>
