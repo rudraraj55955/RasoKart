@@ -381,7 +381,7 @@ function OtpLoginTab({
 
   if (stage === "identifier") {
     return (
-      <Form {...identifierForm}>
+      <Form key="identifier" {...identifierForm}>
         <form onSubmit={identifierForm.handleSubmit(sendOtp)} className="space-y-6">
           <p className="text-sm text-muted-foreground">
             Sign in with your registered <span className="font-medium text-foreground">Email ID</span> or mobile number — no password needed.
@@ -414,7 +414,7 @@ function OtpLoginTab({
   }
 
   return (
-    <Form {...otpForm}>
+    <Form key="otp" {...otpForm}>
       <form onSubmit={otpForm.handleSubmit(onVerify)} className="space-y-6">
         <p className="text-sm text-muted-foreground">
           Enter the 6-digit code sent to <span className="font-medium text-foreground">{identifier}</span>. It expires in 5 minutes.
