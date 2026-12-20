@@ -78,23 +78,37 @@ const PAYMENT_CALLBACK_PATHS = new Set([
   "/api/payment/payu-s2s",
 ]);
 
-const apiCors = cors({
-  origin: (origin, callback) => {
-    // Same-origin / server-to-server requests have no Origin header — allow
-    if (!origin) return callback(null, true);
-    for (const allowed of corsOriginList) {
-      if (typeof allowed === "string" ? allowed === origin : allowed.test(origin)) {
-        return callback(null, true);
-      }
+const LOCALHOST_ORIGIN_RE = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+const LOCALHOST_HOST_RE = /^(localhost|127\.0\.0\.1)(:\d+)?$/;
+
+const apiCors = cors((req, callback) => {
+  const origin = req.headers.origin;
+  const corsOptions = {
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "Idempotency-Key", "X-Idempotency-Key"],
+  };
+
+  // Same-origin / server-to-server requests without Origin header — allow
+  if (!origin) return callback(null, { ...corsOptions, origin: true });
+
+  for (const allowed of corsOriginList) {
+    if (typeof allowed === "string" ? allowed === origin : allowed.test(origin)) {
+      return callback(null, { ...corsOptions, origin: true });
     }
-    logger.warn({ origin }, "cors_blocked_origin");
-    const corsErr = new Error("Not allowed by CORS") as Error & { status?: number };
-    corsErr.status = 403;
-    return callback(corsErr);
-  },
-  credentials: true,
-  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "Idempotency-Key", "X-Idempotency-Key"],
+  }
+
+  // Allow same-origin loopback requests (e.g. CI E2E running NODE_ENV=production on http://localhost)
+  // while strictly blocking cross-origin http://localhost requests against https://rasokart.com.
+  const requestHost = (req.headers.host ?? "").toLowerCase();
+  if (LOCALHOST_ORIGIN_RE.test(origin) && LOCALHOST_HOST_RE.test(requestHost)) {
+    return callback(null, { ...corsOptions, origin: true });
+  }
+
+  logger.warn({ origin, host: requestHost }, "cors_blocked_origin");
+  const corsErr = new Error("Not allowed by CORS") as Error & { status?: number };
+  corsErr.status = 403;
+  return callback(corsErr);
 });
 
 app.use((req: Request, res: Response, next: NextFunction) => {
