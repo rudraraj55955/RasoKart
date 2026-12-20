@@ -28,6 +28,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -846,8 +847,7 @@ export default function AdminBankingPage() {
                         </Badge>
                       )}
                     </Label>
-                    <Input
-                      type="password"
+                    <PasswordInput
                       placeholder={cfg?.hasApiKey ? "Leave blank to keep saved key, or paste new key..." : "Paste your CodeCrafts X-API-KEY"}
                       value={apiKeyInput}
                       onChange={(e) => setApiKeyInput(e.target.value)}

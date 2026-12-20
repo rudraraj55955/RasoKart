@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.rasokart.app",
+      "sha256_cert_fingerprints": [
+        "E0:5D:A7:CB:17:D8:C8:AD:E3:9D:34:DA:73:C5:68:50:56:4B:C6:D9:13:57:D3:1D:AC:53:4A:DC:29:C7:59:9A"
+      ]
+    }
+  }
+]

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
@@ -376,8 +377,7 @@ export default function AdminOtpSettings() {
                 <KeyRound className="h-3.5 w-3.5 text-zinc-500" />
                 {authKeyLabel}
               </Label>
-              <Input
-                type="password"
+              <PasswordInput
                 placeholder={settings?.apiKeySet ? `Update ${authKeyLabel} (leave blank to keep existing)` : `Enter ${authKeyLabel}`}
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
@@ -587,8 +587,7 @@ export default function AdminOtpSettings() {
 
               <div className="space-y-1.5">
                 <Label className="text-zinc-300">Fallback API Key</Label>
-                <Input
-                  type="password"
+                <PasswordInput
                   placeholder={settings?.fallbackApiKeySet ? "Update key (leave blank to keep)" : "Enter API key"}
                   value={fallbackApiKey}
                   onChange={(e) => setFallbackApiKey(e.target.value)}

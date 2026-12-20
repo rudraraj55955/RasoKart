@@ -12,6 +12,7 @@ import { LogOut, LayoutDashboard, Store, ArrowRightLeft, Landmark, FileText, Web
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { NotificationBell } from "@/components/notification-bell";
@@ -116,10 +117,9 @@ function AdminChangePasswordDialog({
           <form onSubmit={handleSubmit} className="space-y-4 py-2">
             <div className="space-y-1.5">
               <Label htmlFor="adm-pw-current" className="text-xs">Current Password</Label>
-              <Input
+              <PasswordInput
                 id="adm-pw-current"
                 ref={firstRef}
-                type="password"
                 autoComplete="current-password"
                 value={current}
                 onChange={(e) => { setCurrent(e.target.value); setError(null); }}
@@ -129,9 +129,8 @@ function AdminChangePasswordDialog({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="adm-pw-new" className="text-xs">New Password</Label>
-              <Input
+              <PasswordInput
                 id="adm-pw-new"
-                type="password"
                 autoComplete="new-password"
                 value={next}
                 onChange={(e) => { setNext(e.target.value); setError(null); }}
@@ -141,9 +140,8 @@ function AdminChangePasswordDialog({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="adm-pw-confirm" className="text-xs">Confirm New Password</Label>
-              <Input
+              <PasswordInput
                 id="adm-pw-confirm"
-                type="password"
                 autoComplete="new-password"
                 value={confirm}
                 onChange={(e) => { setConfirm(e.target.value); setError(null); }}

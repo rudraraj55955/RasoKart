@@ -7,6 +7,7 @@ import type { CallbackLog, WebhookLogDayBucket } from "@workspace/api-client-rea
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
@@ -1043,7 +1044,7 @@ onError: () => toast.error("Failed to send test event"),
           </div>
           <div>
             <Label>Signing Secret <span className="text-muted-foreground font-normal">(optional)</span></Label>
-            <Input className="mt-1.5 font-mono" type="password" placeholder="Used to verify payload authenticity" value={secret} onChange={e => setSecret(e.target.value)} />
+            <PasswordInput wrapperClassName="mt-1.5" className="font-mono" placeholder="Used to verify payload authenticity" value={secret} onChange={e => setSecret(e.target.value)} />
           </div>
           <div>
             <Label>Max retries</Label>

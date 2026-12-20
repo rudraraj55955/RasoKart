@@ -8,6 +8,7 @@ import type { ProviderIntegration } from "@workspace/api-client-react";
 import { getToken } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
@@ -155,8 +156,7 @@ export function AddGatewayDialog({
             <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Credentials (optional, encrypted at rest)</p>
             <div>
               <Label className="text-xs text-muted-foreground mb-1 block">API Key</Label>
-              <Input
-                type="password"
+              <PasswordInput
                 placeholder="Enter API key"
                 value={form.apiKey}
                 onChange={e => setForm(f => ({ ...f, apiKey: e.target.value }))}
@@ -165,8 +165,7 @@ export function AddGatewayDialog({
             </div>
             <div>
               <Label className="text-xs text-muted-foreground mb-1 block">API Secret</Label>
-              <Input
-                type="password"
+              <PasswordInput
                 placeholder="Enter API secret"
                 value={form.apiSecret}
                 onChange={e => setForm(f => ({ ...f, apiSecret: e.target.value }))}
@@ -175,8 +174,7 @@ export function AddGatewayDialog({
             </div>
             <div>
               <Label className="text-xs text-muted-foreground mb-1 block">Webhook Signature Secret</Label>
-              <Input
-                type="password"
+              <PasswordInput
                 placeholder="Enter webhook secret"
                 value={form.webhookSecret}
                 onChange={e => setForm(f => ({ ...f, webhookSecret: e.target.value }))}

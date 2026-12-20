@@ -17,14 +17,14 @@ def hasReleaseSigning = releaseStoreFilePath && releaseStorePassword && releaseK
 
 android {
     namespace 'com.rasokart.app'
-    compileSdk 35
+    compileSdk 36
 
     defaultConfig {
         applicationId "com.rasokart.app"
         minSdk 26
-        targetSdk 35
-        versionCode 5
-        versionName "2.2.0"
+        targetSdk 36
+        versionCode 6
+        versionName "2.2.1"
     }
 
     signingConfigs {

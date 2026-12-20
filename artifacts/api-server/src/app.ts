@@ -8,6 +8,7 @@ import fs from "fs";
 import path from "path";
 
 const app: Express = express();
+app.disable("x-powered-by");
 app.set("trust proxy", 1);
 
 // ── CORS allowlist ────────────────────────────────────────────────────────────
@@ -31,8 +32,10 @@ function buildCorsOriginList(): (string | RegExp)[] {
   for (const d of replitDomains.split(",").map((s) => s.trim()).filter(Boolean)) {
     list.push(`https://${d}`);
   }
-  // Dev localhost
-  list.push(/^http:\/\/localhost(:\d+)?$/);
+  // Dev localhost — NEVER allow http://localhost in production
+  if (process.env["NODE_ENV"] !== "production") {
+    list.push(/^http:\/\/localhost(:\d+)?$/);
+  }
   return list;
 }
 
@@ -75,21 +78,37 @@ const PAYMENT_CALLBACK_PATHS = new Set([
   "/api/payment/payu-s2s",
 ]);
 
-const apiCors = cors({
-  origin: (origin, callback) => {
-    // Same-origin / server-to-server requests have no Origin header — allow
-    if (!origin) return callback(null, true);
-    for (const allowed of corsOriginList) {
-      if (typeof allowed === "string" ? allowed === origin : allowed.test(origin)) {
-        return callback(null, true);
-      }
+const LOCALHOST_ORIGIN_RE = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+const LOCALHOST_HOST_RE = /^(localhost|127\.0\.0\.1)(:\d+)?$/;
+
+const apiCors = cors((req, callback) => {
+  const origin = req.headers.origin;
+  const corsOptions = {
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "Idempotency-Key", "X-Idempotency-Key"],
+  };
+
+  // Same-origin / server-to-server requests without Origin header — allow
+  if (!origin) return callback(null, { ...corsOptions, origin: true });
+
+  for (const allowed of corsOriginList) {
+    if (typeof allowed === "string" ? allowed === origin : allowed.test(origin)) {
+      return callback(null, { ...corsOptions, origin: true });
     }
-    logger.warn({ origin }, "cors_blocked_origin");
-    return callback(new Error("Not allowed by CORS"));
-  },
-  credentials: true,
-  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "Idempotency-Key", "X-Idempotency-Key"],
+  }
+
+  // Allow same-origin loopback requests (e.g. CI E2E running NODE_ENV=production on http://localhost)
+  // while strictly blocking cross-origin http://localhost requests against https://rasokart.com.
+  const requestHost = (req.headers.host ?? "").toLowerCase();
+  if (LOCALHOST_ORIGIN_RE.test(origin) && LOCALHOST_HOST_RE.test(requestHost)) {
+    return callback(null, { ...corsOptions, origin: true });
+  }
+
+  logger.warn({ origin, host: requestHost }, "cors_blocked_origin");
+  const corsErr = new Error("Not allowed by CORS") as Error & { status?: number };
+  corsErr.status = 403;
+  return callback(corsErr);
 });
 
 app.use((req: Request, res: Response, next: NextFunction) => {
@@ -112,14 +131,20 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 app.use((_req: Request, res: Response, next: NextFunction) => {
   res.setHeader("Vary", "Origin");
   res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(self), geolocation=(self), microphone=()");
+  res.setHeader("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
   next();
 });
 app.use(express.json({
+  limit: "2mb",
   verify: (req: any, _res, buf) => {
     req.rawBody = buf;
   },
 }));
 app.use(express.urlencoded({
+  limit: "2mb",
   extended: true,
   verify: (req: any, _res, buf) => {
     req.rawBody = buf;
@@ -132,6 +157,11 @@ app.use("/api", router);
 // Global error handler — maps DB/unknown errors to safe structured JSON;
 // never forwards raw SQL, column names, stack traces, or secrets to clients.
 app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+  const errObj = err as { status?: number; message?: string } | null;
+  if (errObj?.status === 403 && errObj.message === "Not allowed by CORS") {
+    res.status(403).json({ error: "Origin not allowed by CORS" });
+    return;
+  }
   logger.error({ err }, "Unhandled route error");
   const { status, body } = mapDbError(err);
   const requestId = (req as any).id as string | undefined;

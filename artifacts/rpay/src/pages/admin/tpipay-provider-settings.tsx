@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 
 type ProviderStatus = "enabled" | "disabled";
 type Environment = "sandbox" | "live";
@@ -76,6 +77,7 @@ function authHeaders(json = false): HeadersInit {
 export default function AdminTpipayProviderSettings() {
   const [settings, setSettings] = useState<Settings>(defaultSettings);
   const [apiTokenDraft, setApiTokenDraft] = useState("");
+  const [showApiToken, setShowApiToken] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -234,13 +236,24 @@ export default function AdminTpipayProviderSettings() {
 
                 <div>
                   <label className={labelClass}>API Token</label>
-                  <input
-                    className={inputClass}
-                    type="password"
-                    placeholder={settings.hasApiToken ? settings.apiTokenMasked || "Saved token masked" : "Paste new API token"}
-                    value={apiTokenDraft}
-                    onChange={(e) => setApiTokenDraft(e.target.value)}
-                  />
+                  <div className="relative">
+                    <input
+                      className={`${inputClass} pr-10`}
+                      type={showApiToken ? "text" : "password"}
+                      placeholder={settings.hasApiToken ? settings.apiTokenMasked || "Saved token masked" : "Paste new API token"}
+                      value={apiTokenDraft}
+                      onChange={(e) => setApiTokenDraft(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      aria-label={showApiToken ? "Hide API token" : "Show API token"}
+                      onClick={() => setShowApiToken((prev) => !prev)}
+                      className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 hover:text-slate-200 transition-colors"
+                    >
+                      {showApiToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
                   <p className="mt-1 text-xs text-slate-500">
                     Saved token is never shown fully. Enter only to replace.
                   </p>

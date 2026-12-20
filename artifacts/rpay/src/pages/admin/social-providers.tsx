@@ -26,6 +26,7 @@ function apiUrl(path: string): string {
 interface ProviderRow {
   provider: string;
   enabled: boolean;
+  configured?: boolean;
   updatedAt: string | null;
   updatedByEmail: string | null;
 }
@@ -128,6 +129,16 @@ export default function AdminSocialProviders() {
                     <div className="flex-1 min-w-0">
                       <CardTitle className="text-base flex items-center gap-2">
                         {meta?.label ?? row.provider}
+                        {row.provider === "google" && row.configured === false && (
+                          <Badge variant="outline" className="text-xs font-normal text-amber-400 border-amber-500/40">
+                            GOOGLE_CLIENT_ID missing
+                          </Badge>
+                        )}
+                        {row.provider === "google" && row.configured === true && (
+                          <Badge variant="outline" className="text-xs font-normal text-emerald-400 border-emerald-500/40">
+                            Configured
+                          </Badge>
+                        )}
                         {isAppleOrMsOrFb && (
                           <Badge variant="outline" className="text-xs font-normal text-muted-foreground">
                             Credentials required
@@ -167,9 +178,9 @@ export default function AdminSocialProviders() {
         <CardContent>
           <p className="text-xs text-muted-foreground leading-relaxed">
             These providers require server-side credentials before they can be enabled.
-            Add the required environment variables (e.g. <code className="font-mono bg-muted px-1 rounded">APPLE_CLIENT_ID</code>) to
-            the Replit secrets, then re-enable the provider here. Toggling them without
-            credentials will fail at login time.
+            Add the required environment variables (e.g. <code className="font-mono bg-muted px-1 rounded">GOOGLE_CLIENT_ID</code>, <code className="font-mono bg-muted px-1 rounded">APPLE_CLIENT_ID</code>) to
+            the server environment configuration, then restart the API service. Toggling them without
+            credentials will keep the login button hidden or fail at login time.
           </p>
         </CardContent>
       </Card>

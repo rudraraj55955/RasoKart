@@ -3,6 +3,7 @@ import { useListUsers, useCreateUser, useUpdateUser, useDeleteUser, getListUsers
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -189,7 +190,7 @@ export default function AdminUsers() {
           <div className="space-y-4 py-2">
             <div><Label>Name</Label><Input className="mt-1.5" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></div>
             <div><Label>Email</Label><Input className="mt-1.5" type="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} /></div>
-            <div><Label>Password</Label><Input className="mt-1.5" type="password" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} /></div>
+            <div><Label>Password</Label><PasswordInput wrapperClassName="mt-1.5" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} /></div>
             <div><Label>Role</Label>
               <Select value={form.role} onValueChange={v => setForm(f => ({ ...f, role: v }))}>
                 <SelectTrigger className="mt-1.5"><SelectValue /></SelectTrigger>

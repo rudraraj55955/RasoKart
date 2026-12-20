@@ -13,9 +13,11 @@ import { Input } from "@/components/ui/input";
 import { OtpCodeInput } from "@/components/ui/otp-code-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Mail } from "lucide-react";
 import { RateLimitBanner } from "@/components/ui/rate-limit-banner";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
+import { useSocialProviders } from "@/hooks/useSocialProviders";
 
 const RESEND_COOLDOWN_SECONDS = 60;
 
@@ -43,10 +45,12 @@ function PasswordLoginTab({
   onRateLimited,
   onSigningIn,
   onForgot,
+  onSwitchToEmailOtp,
 }: {
   onRateLimited: (s: number) => void;
   onSigningIn: () => void;
   onForgot: () => void;
+  onSwitchToEmailOtp: (prefillEmail?: string) => void;
 }) {
   const [isPending, setIsPending] = useState(false);
   const [rateLimitSeconds, setRateLimitSeconds] = useState<number | null>(null);
@@ -197,9 +201,21 @@ function PasswordLoginTab({
               </FormItem>
             )}
           />
-          <Button type="submit" className="w-full" disabled={isPending || rateLimitSeconds !== null}>
-            {isPending ? "Signing in…" : "Sign in"}
-          </Button>
+          <div className="space-y-3">
+            <Button type="submit" className="w-full" disabled={isPending || rateLimitSeconds !== null}>
+              {isPending ? "Signing in…" : "Sign in"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full gap-2"
+              disabled={rateLimitSeconds !== null}
+              onClick={() => onSwitchToEmailOtp(form.getValues("email").trim())}
+            >
+              <Mail className="h-4 w-4" />
+              Login with Email ID (OTP)
+            </Button>
+          </div>
         </form>
       </Form>
     </>
@@ -221,9 +237,11 @@ type OtpCodeValues = z.infer<typeof otpCodeSchema>;
 function OtpLoginTab({
   onRateLimited,
   onSigningIn,
+  initialIdentifier,
 }: {
   onRateLimited: (s: number) => void;
   onSigningIn: () => void;
+  initialIdentifier?: string;
 }) {
   const [stage, setStage] = useState<"identifier" | "otp">("identifier");
   const [identifier, setIdentifier] = useState("");
@@ -235,12 +253,18 @@ function OtpLoginTab({
 
   const identifierForm = useForm<OtpIdentifierValues>({
     resolver: zodResolver(otpIdentifierSchema),
-    defaultValues: { identifier: "" },
+    defaultValues: { identifier: initialIdentifier ?? "" },
   });
   const otpForm = useForm<OtpCodeValues>({
     resolver: zodResolver(otpCodeSchema),
     defaultValues: { otp: "" },
   });
+
+  useEffect(() => {
+    if (initialIdentifier && stage === "identifier") {
+      identifierForm.setValue("identifier", initialIdentifier);
+    }
+  }, [initialIdentifier, stage]);
 
   const requestOtp = useRequestMerchantOtp();
   const verifyOtp = useVerifyMerchantOtp();
@@ -695,10 +719,75 @@ function ForgotPasswordTab({ onBack }: { onBack: () => void }) {
   );
 }
 
+// ---------- Google sign-in section ----------
+
+function PayoutMerchantGoogleSignIn({ onSigningIn }: { onSigningIn: () => void }) {
+  const { providers, loading } = useSocialProviders();
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+
+  if (loading || !providers.google.enabled || !providers.google.clientId) return null;
+
+  const handleCredential = async (idToken: string) => {
+    setBusy(true);
+    try {
+      const r = await fetch(`${apiBase()}/auth/merchant/google`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken }),
+      });
+      const data = await r.json();
+      if (r.status === 202 && data.needsRegistration) {
+        toast.error("No Payout Merchant account found for this Google email. Please sign up first.");
+        setBusy(false);
+        return;
+      }
+      if (!r.ok) {
+        toast.error(data.error ?? "Google sign-in failed");
+        setBusy(false);
+        return;
+      }
+      const userObj = (data.user ?? {}) as Record<string, unknown>;
+      const role = typeof userObj["role"] === "string" ? userObj["role"] : "";
+      const merchantType = typeof userObj["merchantType"] === "string" ? userObj["merchantType"] : "";
+      if (!(role === "merchant" && merchantType === "PAYOUT_ONLY")) {
+        toast.error("This portal is for Payout merchants only. Please use the regular merchant login.");
+        setBusy(false);
+        return;
+      }
+      toast.success("Welcome to your Payout Portal.");
+      onSigningIn();
+      queryClient.clear();
+      saveAuthAndRedirect(data.token, userObj, "/payout-merchant/dashboard");
+    } catch {
+      toast.error("Google sign-in failed. Please try again.");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mb-6">
+      <div className="relative flex items-center gap-3 mb-4">
+        <div className="flex-1 h-px bg-border" />
+        <span className="text-xs text-muted-foreground shrink-0">or continue with</span>
+        <div className="flex-1 h-px bg-border" />
+      </div>
+      <GoogleSignInButton
+        clientId={providers.google.clientId!}
+        onCredential={handleCredential}
+        onError={(msg) => toast.error(msg)}
+        disabled={busy}
+        text="continue_with"
+      />
+    </div>
+  );
+}
+
 // ---------- Page ----------
 
 export default function PayoutMerchantLogin() {
   const [tab, setTab] = useState<"password" | "otp" | "forgot">("password");
+  const [otpPrefill, setOtpPrefill] = useState<string>("");
   const [rateLimitSeconds, setRateLimitSeconds] = useState<number | null>(null);
   const [signingIn, setSigningIn] = useState(false);
 
@@ -724,6 +813,8 @@ export default function PayoutMerchantLogin() {
           />
         </div>
       )}
+      <PayoutMerchantGoogleSignIn onSigningIn={() => setSigningIn(true)} />
+
       <Tabs value={tab} onValueChange={(v) => setTab(v as "password" | "otp" | "forgot")} className="w-full">
         <TabsList className="grid w-full grid-cols-3 mb-6">
           <TabsTrigger value="password">Password</TabsTrigger>
@@ -736,6 +827,10 @@ export default function PayoutMerchantLogin() {
             onRateLimited={setRateLimitSeconds}
             onSigningIn={() => setSigningIn(true)}
             onForgot={() => setTab("forgot")}
+            onSwitchToEmailOtp={(email) => {
+              if (email) setOtpPrefill(email);
+              setTab("otp");
+            }}
           />
         </TabsContent>
 
@@ -743,6 +838,7 @@ export default function PayoutMerchantLogin() {
           <OtpLoginTab
             onRateLimited={setRateLimitSeconds}
             onSigningIn={() => setSigningIn(true)}
+            initialIdentifier={otpPrefill}
           />
         </TabsContent>
 
