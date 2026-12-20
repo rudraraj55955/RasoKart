@@ -818,7 +818,7 @@ export default function PayoutMerchantLogin() {
       <Tabs value={tab} onValueChange={(v) => setTab(v as "password" | "otp" | "forgot")} className="w-full">
         <TabsList className="grid w-full grid-cols-3 mb-6">
           <TabsTrigger value="password">Password</TabsTrigger>
-          <TabsTrigger value="otp">Email / OTP</TabsTrigger>
+          <TabsTrigger value="otp">OTP</TabsTrigger>
           <TabsTrigger value="forgot">Forgot Password</TabsTrigger>
         </TabsList>
 
