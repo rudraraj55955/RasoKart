@@ -12,6 +12,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -476,10 +477,10 @@ export default function AdminUpiGateways() {
             </div>
             <div className="grid grid-cols-1 gap-3 rounded-lg border border-border/50 p-3">
               <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Credentials (encrypted at rest)</p>
-              <Input type="password" placeholder="API Key" className="font-mono" value={createForm.apiKey} onChange={e => setCreateForm(f => ({ ...f, apiKey: e.target.value }))} />
-              <Input type="password" placeholder="Client ID" className="font-mono" value={createForm.clientId} onChange={e => setCreateForm(f => ({ ...f, clientId: e.target.value }))} />
-              <Input type="password" placeholder="Client Secret" className="font-mono" value={createForm.clientSecret} onChange={e => setCreateForm(f => ({ ...f, clientSecret: e.target.value }))} />
-              <Input type="password" placeholder="Webhook Secret" className="font-mono" value={createForm.webhookSecret} onChange={e => setCreateForm(f => ({ ...f, webhookSecret: e.target.value }))} />
+              <PasswordInput placeholder="API Key" className="font-mono" value={createForm.apiKey} onChange={e => setCreateForm(f => ({ ...f, apiKey: e.target.value }))} />
+              <PasswordInput placeholder="Client ID" className="font-mono" value={createForm.clientId} onChange={e => setCreateForm(f => ({ ...f, clientId: e.target.value }))} />
+              <PasswordInput placeholder="Client Secret" className="font-mono" value={createForm.clientSecret} onChange={e => setCreateForm(f => ({ ...f, clientSecret: e.target.value }))} />
+              <PasswordInput placeholder="Webhook Secret" className="font-mono" value={createForm.webhookSecret} onChange={e => setCreateForm(f => ({ ...f, webhookSecret: e.target.value }))} />
             </div>
             <div className="grid grid-cols-3 gap-3">
               <Input placeholder="Min Amount" value={createForm.minAmount} onChange={e => setCreateForm(f => ({ ...f, minAmount: e.target.value }))} />
@@ -548,10 +549,10 @@ export default function AdminUpiGateways() {
             </div>
             <div className="grid grid-cols-1 gap-3 rounded-lg border border-border/50 p-3">
               <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Rotate Credentials</p>
-              <Input type="password" placeholder="New API Key" className="font-mono" value={editForm.apiKey ?? ""} onChange={e => setEditForm(f => ({ ...f, apiKey: e.target.value }))} />
-              <Input type="password" placeholder="New Client ID" className="font-mono" value={editForm.clientId ?? ""} onChange={e => setEditForm(f => ({ ...f, clientId: e.target.value }))} />
-              <Input type="password" placeholder="New Client Secret" className="font-mono" value={editForm.clientSecret ?? ""} onChange={e => setEditForm(f => ({ ...f, clientSecret: e.target.value }))} />
-              <Input type="password" placeholder="New Webhook Secret" className="font-mono" value={editForm.webhookSecret ?? ""} onChange={e => setEditForm(f => ({ ...f, webhookSecret: e.target.value }))} />
+              <PasswordInput placeholder="New API Key" className="font-mono" value={editForm.apiKey ?? ""} onChange={e => setEditForm(f => ({ ...f, apiKey: e.target.value }))} />
+              <PasswordInput placeholder="New Client ID" className="font-mono" value={editForm.clientId ?? ""} onChange={e => setEditForm(f => ({ ...f, clientId: e.target.value }))} />
+              <PasswordInput placeholder="New Client Secret" className="font-mono" value={editForm.clientSecret ?? ""} onChange={e => setEditForm(f => ({ ...f, clientSecret: e.target.value }))} />
+              <PasswordInput placeholder="New Webhook Secret" className="font-mono" value={editForm.webhookSecret ?? ""} onChange={e => setEditForm(f => ({ ...f, webhookSecret: e.target.value }))} />
             </div>
             <div className="grid grid-cols-3 gap-3">
               <Input placeholder="Min Amount" value={editForm.minAmount ?? ""} onChange={e => setEditForm(f => ({ ...f, minAmount: e.target.value }))} />

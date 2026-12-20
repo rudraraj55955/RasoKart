@@ -17,12 +17,13 @@ import { toast } from "sonner";
 import { AuthLayout } from "@/components/layout/auth-layout";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { OtpCodeInput } from "@/components/ui/otp-code-input";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { RateLimitBanner } from "@/components/ui/rate-limit-banner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ShieldAlert } from "lucide-react";
+import { Mail, ShieldAlert } from "lucide-react";
 import { SUPPORT_MAILTO } from "@/lib/support-config";
 import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import { useSocialProviders } from "@/hooks/useSocialProviders";
@@ -63,10 +64,14 @@ function PasswordLoginTab({
   onRateLimited,
   onAccountSuspended,
   onSigningIn,
+  onForgot,
+  onSwitchToEmailOtp,
 }: {
   onRateLimited: (seconds: number) => void;
   onAccountSuspended: (suspended: boolean) => void;
   onSigningIn: () => void;
+  onForgot: () => void;
+  onSwitchToEmailOtp: (prefillEmail?: string) => void;
 }) {
   const [rateLimitSeconds, setRateLimitSeconds] = useState<number | null>(null);
   const queryClient = useQueryClient();
@@ -148,6 +153,8 @@ function PasswordLoginTab({
                 <Input
                   type="email"
                   autoComplete="email"
+                  autoCorrect="off"
+                  autoCapitalize="none"
                   placeholder="you@company.com"
                   disabled={rateLimitSeconds !== null}
                   {...field}
@@ -162,10 +169,18 @@ function PasswordLoginTab({
           name="password"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Password</FormLabel>
+              <div className="flex items-center justify-between">
+                <FormLabel>Password</FormLabel>
+                <button
+                  type="button"
+                  className="text-xs text-primary hover:underline"
+                  onClick={onForgot}
+                >
+                  Forgot password?
+                </button>
+              </div>
               <FormControl>
-                <Input
-                  type="password"
+                <PasswordInput
                   autoComplete="current-password"
                   placeholder="••••••••"
                   disabled={rateLimitSeconds !== null}
@@ -176,9 +191,21 @@ function PasswordLoginTab({
             </FormItem>
           )}
         />
-        <Button type="submit" className="w-full" disabled={loginMutation.isPending || rateLimitSeconds !== null}>
-          {loginMutation.isPending ? "Authenticating…" : "Sign in"}
-        </Button>
+        <div className="space-y-3">
+          <Button type="submit" className="w-full" disabled={loginMutation.isPending || rateLimitSeconds !== null}>
+            {loginMutation.isPending ? "Authenticating…" : "Sign in"}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full gap-2"
+            disabled={rateLimitSeconds !== null}
+            onClick={() => onSwitchToEmailOtp(form.getValues("email").trim())}
+          >
+            <Mail className="h-4 w-4" />
+            Login with Email ID (OTP)
+          </Button>
+        </div>
       </form>
     </Form>
   );
@@ -199,24 +226,33 @@ type OtpCodeValues = z.infer<typeof otpCodeSchema>;
 function OtpLoginTab({
   onRateLimited,
   onSigningIn,
+  initialIdentifier,
 }: {
   onRateLimited: (seconds: number) => void;
   onSigningIn: () => void;
+  initialIdentifier?: string;
 }) {
   const [stage, setStage] = useState<"identifier" | "otp">("identifier");
   const [identifier, setIdentifier] = useState("");
   const [resendIn, setResendIn] = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const sendInFlightRef = useRef(false);
   const queryClient = useQueryClient();
 
   const identifierForm = useForm<OtpIdentifierValues>({
     resolver: zodResolver(otpIdentifierSchema),
-    defaultValues: { identifier: "" },
+    defaultValues: { identifier: initialIdentifier ?? "" },
   });
   const otpForm = useForm<OtpCodeValues>({
     resolver: zodResolver(otpCodeSchema),
     defaultValues: { otp: "" },
   });
+
+  useEffect(() => {
+    if (initialIdentifier && stage === "identifier") {
+      identifierForm.setValue("identifier", initialIdentifier);
+    }
+  }, [initialIdentifier, stage]);
 
   // meta.suppressGlobalError = true prevents App.tsx MutationCache.onError from
   // firing a duplicate global toast alongside the per-mutate() onError handler.
@@ -244,11 +280,14 @@ function OtpLoginTab({
   };
 
   const sendOtp = (data: OtpIdentifierValues) => {
+    if (sendInFlightRef.current) return;
+    sendInFlightRef.current = true;
+    const trimmed = data.identifier.trim();
     requestOtp.mutate(
-      { data: { identifier: data.identifier } },
+      { data: { identifier: trimmed } },
       {
         onSuccess: () => {
-          setIdentifier(data.identifier);
+          setIdentifier(trimmed);
           setStage("otp");
           otpForm.reset();
           startCooldown();
@@ -260,10 +299,13 @@ function OtpLoginTab({
             onRateLimited(extractRateLimitSeconds(headers));
             return;
           }
-          setIdentifier(data.identifier);
+          setIdentifier(trimmed);
           setStage("otp");
           startCooldown();
           toast.success(SAFE_OTP_MESSAGE);
+        },
+        onSettled: () => {
+          sendInFlightRef.current = false;
         },
       }
     );
@@ -341,14 +383,23 @@ function OtpLoginTab({
     return (
       <Form {...identifierForm}>
         <form onSubmit={identifierForm.handleSubmit(sendOtp)} className="space-y-6">
+          <p className="text-sm text-muted-foreground">
+            Sign in with your registered <span className="font-medium text-foreground">Email ID</span> or mobile number — no password needed.
+          </p>
           <FormField
             control={identifierForm.control}
             name="identifier"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Email or mobile number</FormLabel>
+                <FormLabel>Email ID or mobile number</FormLabel>
                 <FormControl>
-                  <Input placeholder="you@company.com or +91 98765 43210" {...field} />
+                  <Input
+                    autoComplete="email"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    placeholder="you@company.com or +91 98765 43210"
+                    {...field}
+                  />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -396,17 +447,26 @@ function OtpLoginTab({
           <button
             type="button"
             className="text-muted-foreground hover:text-foreground transition-colors"
-            onClick={() => { setStage("identifier"); }}
+            onClick={() => {
+              if (identifier) {
+                fetch(apiUrl("/auth/merchant/otp/cancel"), {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ identifier }),
+                }).catch(() => {});
+              }
+              setStage("identifier");
+            }}
           >
             Change email/mobile
           </button>
           <button
             type="button"
             className="text-primary hover:underline disabled:text-muted-foreground disabled:no-underline disabled:cursor-not-allowed"
-            disabled={resendIn > 0 || requestOtp.isPending}
+            disabled={resendIn > 0 || resending || requestOtp.isPending}
             onClick={resend}
           >
-            {resendIn > 0 ? `Resend in ${resendIn}s` : "Resend code"}
+            {resendIn > 0 ? `Resend in ${resendIn}s` : resending ? "Sending…" : "Resend code"}
           </button>
         </div>
       </form>
@@ -623,7 +683,7 @@ function ForgotPasswordTab({
             <FormItem>
               <FormLabel>New password</FormLabel>
               <FormControl>
-                <Input type="password" placeholder="••••••••" {...field} />
+                <PasswordInput autoComplete="new-password" placeholder="••••••••" {...field} />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -636,7 +696,7 @@ function ForgotPasswordTab({
             <FormItem>
               <FormLabel>Confirm new password</FormLabel>
               <FormControl>
-                <Input type="password" placeholder="••••••••" {...field} />
+                <PasswordInput autoComplete="new-password" placeholder="••••••••" {...field} />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -704,13 +764,17 @@ function MerchantGoogleSignIn({ onSigningIn }: { onSigningIn: () => void }) {
         setBusy(false);
         return;
       }
+      const merchantType = (data.user?.merchantType as string) || "";
+      const targetPath = merchantType === "PAYOUT_ONLY"
+        ? "/payout-merchant/dashboard"
+        : "/merchant/dashboard";
       trackEvent("merchant_login_succeeded", {
         method: "google",
-        merchant_type: "standard",
+        merchant_type: merchantType || "standard",
       });
       onSigningIn();
       queryClient.clear();
-      saveAuthAndRedirect(data.token, data.user, "/merchant/dashboard");
+      saveAuthAndRedirect(data.token, data.user, targetPath);
     } catch {
       trackEvent("merchant_login_failed", {
         method: "google",
@@ -841,6 +905,7 @@ function MerchantGoogleSignIn({ onSigningIn }: { onSigningIn: () => void }) {
 
 export default function MerchantLogin() {
   const [tab, setTab] = useState<"password" | "otp" | "forgot">("password");
+  const [otpPrefill, setOtpPrefill] = useState<string>("");
   const [rateLimitSeconds, setRateLimitSeconds] = useState<number | null>(null);
   const [accountSuspended, setAccountSuspended] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
@@ -891,7 +956,7 @@ export default function MerchantLogin() {
       <Tabs value={tab} onValueChange={(v) => setTab(v as "password" | "otp" | "forgot")} className="w-full">
         <TabsList className="grid w-full grid-cols-3 mb-6">
           <TabsTrigger value="password">Password</TabsTrigger>
-          <TabsTrigger value="otp">OTP</TabsTrigger>
+          <TabsTrigger value="otp">Email / OTP</TabsTrigger>
           <TabsTrigger value="forgot">Forgot Password</TabsTrigger>
         </TabsList>
 
@@ -900,6 +965,11 @@ export default function MerchantLogin() {
             onRateLimited={setRateLimitSeconds}
             onAccountSuspended={setAccountSuspended}
             onSigningIn={() => setSigningIn(true)}
+            onForgot={() => setTab("forgot")}
+            onSwitchToEmailOtp={(email) => {
+              if (email) setOtpPrefill(email);
+              setTab("otp");
+            }}
           />
         </TabsContent>
 
@@ -907,6 +977,7 @@ export default function MerchantLogin() {
           <OtpLoginTab
             onRateLimited={setRateLimitSeconds}
             onSigningIn={() => setSigningIn(true)}
+            initialIdentifier={otpPrefill}
           />
         </TabsContent>
 

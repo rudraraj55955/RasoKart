@@ -13,7 +13,7 @@ import { OtpCodeInput } from "@/components/ui/otp-code-input";
 import { Button } from "@/components/ui/button";
 import { RateLimitBanner } from "@/components/ui/rate-limit-banner";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Mail } from "lucide-react";
 import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import { useSocialProviders } from "@/hooks/useSocialProviders";
 
@@ -41,9 +41,13 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 function PasswordLoginTab({
   onRateLimited,
   onSigningIn,
+  onForgot,
+  onSwitchToEmailOtp,
 }: {
   onRateLimited: (s: number) => void;
   onSigningIn: () => void;
+  onForgot: () => void;
+  onSwitchToEmailOtp: (prefillEmail?: string) => void;
 }) {
   const [rateLimitSeconds, setRateLimitSeconds] = useState<number | null>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -125,7 +129,16 @@ function PasswordLoginTab({
             name="password"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Password</FormLabel>
+                <div className="flex items-center justify-between">
+                  <FormLabel>Password</FormLabel>
+                  <button
+                    type="button"
+                    className="text-xs text-primary hover:underline"
+                    onClick={onForgot}
+                  >
+                    Forgot password?
+                  </button>
+                </div>
                 <FormControl>
                   <div className="relative">
                     <Input
@@ -150,13 +163,25 @@ function PasswordLoginTab({
               </FormItem>
             )}
           />
-          <Button
-            type="submit"
-            className="w-full"
-            disabled={loginMutation.isPending || rateLimitSeconds !== null}
-          >
-            {loginMutation.isPending ? "Authenticating…" : "Sign in"}
-          </Button>
+          <div className="space-y-3">
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={loginMutation.isPending || rateLimitSeconds !== null}
+            >
+              {loginMutation.isPending ? "Authenticating…" : "Sign in"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full gap-2"
+              disabled={rateLimitSeconds !== null}
+              onClick={() => onSwitchToEmailOtp(form.getValues("email").trim())}
+            >
+              <Mail className="h-4 w-4" />
+              Login with Email ID (OTP)
+            </Button>
+          </div>
         </form>
       </Form>
     </>
@@ -178,9 +203,11 @@ type OtpCodeValues = z.infer<typeof otpCodeSchema>;
 function OtpLoginTab({
   onRateLimited,
   onSigningIn,
+  initialEmail,
 }: {
   onRateLimited: (s: number) => void;
   onSigningIn: () => void;
+  initialEmail?: string;
 }) {
   const [stage, setStage] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
@@ -193,12 +220,18 @@ function OtpLoginTab({
 
   const emailForm = useForm<OtpEmailValues>({
     resolver: zodResolver(otpEmailSchema),
-    defaultValues: { email: "" },
+    defaultValues: { email: initialEmail ?? "" },
   });
   const codeForm = useForm<OtpCodeValues>({
     resolver: zodResolver(otpCodeSchema),
     defaultValues: { otp: "" },
   });
+
+  useEffect(() => {
+    if (initialEmail && stage === "email") {
+      emailForm.setValue("email", initialEmail);
+    }
+  }, [initialEmail, stage]);
 
   useEffect(() => () => { if (timerRef.current) clearInterval(timerRef.current); }, []);
 
@@ -696,6 +729,7 @@ function AdminGoogleSignIn({ onSigningIn }: { onSigningIn: () => void }) {
 
 export default function AdminLogin() {
   const [tab, setTab] = useState<"password" | "otp" | "forgot">("password");
+  const [otpEmailPrefill, setOtpEmailPrefill] = useState<string>("");
   const [rateLimitSeconds, setRateLimitSeconds] = useState<number | null>(null);
   const [signingIn, setSigningIn] = useState(false);
 
@@ -727,7 +761,7 @@ export default function AdminLogin() {
       <Tabs value={tab} onValueChange={(v) => setTab(v as "password" | "otp" | "forgot")} className="w-full">
         <TabsList className="grid w-full grid-cols-3 mb-6">
           <TabsTrigger value="password">Password</TabsTrigger>
-          <TabsTrigger value="otp">OTP</TabsTrigger>
+          <TabsTrigger value="otp">Email OTP</TabsTrigger>
           <TabsTrigger value="forgot">Forgot Password</TabsTrigger>
         </TabsList>
 
@@ -735,6 +769,11 @@ export default function AdminLogin() {
           <PasswordLoginTab
             onRateLimited={setRateLimitSeconds}
             onSigningIn={() => setSigningIn(true)}
+            onForgot={() => setTab("forgot")}
+            onSwitchToEmailOtp={(em) => {
+              if (em) setOtpEmailPrefill(em);
+              setTab("otp");
+            }}
           />
         </TabsContent>
 
@@ -742,6 +781,7 @@ export default function AdminLogin() {
           <OtpLoginTab
             onRateLimited={setRateLimitSeconds}
             onSigningIn={() => setSigningIn(true)}
+            initialEmail={otpEmailPrefill}
           />
         </TabsContent>
 

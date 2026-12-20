@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -396,8 +397,7 @@ export default function AdminQrProviders() {
             {form.provider === "ekqr" && (
               <div className="space-y-1.5">
                 <Label className="text-xs text-muted-foreground">API Key Override (optional)</Label>
-                <Input
-                  type="password"
+                <PasswordInput
                   placeholder="Leave blank to use the global UPI gateway API key"
                   value={form.credentials}
                   onChange={e => setForm(f => ({ ...f, credentials: e.target.value }))}

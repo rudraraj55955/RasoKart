@@ -10,6 +10,7 @@ import { Router } from "express";
 import { db, socialProviderSettingsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { requireAuth, requireAdmin } from "../middlewares/auth";
+import { isGoogleConfigured } from "../helpers/googleAuth";
 import { logger } from "../lib/logger";
 
 const router = Router();
@@ -47,6 +48,7 @@ router.get("/admin", requireAuth, requireAdmin, async (req, res, next) => {
     const result = KNOWN_PROVIDERS.map(p => ({
       provider: p,
       enabled: existing.get(p)?.enabled ?? false,
+      configured: p === "google" ? isGoogleConfigured() : false,
       updatedAt: existing.get(p)?.updatedAt ?? null,
       updatedByEmail: existing.get(p)?.updatedByEmail ?? null,
     }));

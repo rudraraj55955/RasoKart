@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { AuthLayout } from "@/components/layout/auth-layout";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Button } from "@/components/ui/button";
 
 const loginSchema = z.object({
@@ -36,6 +37,10 @@ export default function AgentLogin() {
       { data },
       {
         onSuccess: (res) => {
+          if (res.user.role !== UserRole.agent) {
+            toast.error("This account is not authorised for the Agent Portal.");
+            return;
+          }
           setAuthToken(res.token);
           toast.success("Welcome back, Agent.");
           setLocation("/agent/dashboard");
@@ -58,7 +63,14 @@ export default function AgentLogin() {
               <FormItem>
                 <FormLabel>Email</FormLabel>
                 <FormControl>
-                  <Input placeholder="agent@rasokart.com" {...field} />
+                  <Input
+                    type="email"
+                    autoComplete="email"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    placeholder="agent@rasokart.com"
+                    {...field}
+                  />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -71,7 +83,7 @@ export default function AgentLogin() {
               <FormItem>
                 <FormLabel>Password</FormLabel>
                 <FormControl>
-                  <Input type="password" placeholder="••••••••" {...field} />
+                  <PasswordInput autoComplete="current-password" placeholder="••••••••" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>

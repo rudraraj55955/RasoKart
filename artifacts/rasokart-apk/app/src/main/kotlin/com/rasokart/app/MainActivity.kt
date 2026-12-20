@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.view.View
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
@@ -128,6 +129,12 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+
+        // Banking-grade screen protection: prevent screenshots, screen recording, and Recents thumbnail leaks
+        window.setFlags(
+            WindowManager.LayoutParams.FLAG_SECURE,
+            WindowManager.LayoutParams.FLAG_SECURE
+        )
 
         clearCacheOnFirstLaunch()
         requestNotificationPermissionIfNeeded()
@@ -407,7 +414,7 @@ class MainActivity : AppCompatActivity() {
             loadsImagesAutomatically = true
             mixedContentMode         = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             cacheMode                = WebSettings.LOAD_DEFAULT
-            userAgentString          = "$userAgentString RasoKartApp/2.1.0"
+            userAgentString          = "$userAgentString RasoKartApp/2.2.2"
         }
 
         webView.addJavascriptInterface(AndroidNativeBridge(), "RasoKartAndroidNative")
@@ -433,8 +440,7 @@ class MainActivity : AppCompatActivity() {
                 val url = request.url.toString()
                 return when {
                     isTrustedOrigin(url) ||
-                    url.startsWith("about:") ||
-                    url.startsWith("javascript:") -> false
+                    url == "about:blank" -> false
                     else -> {
                         runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
                         true
@@ -506,6 +512,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            if (!isTrustedOrigin(url)) {
+                Toast.makeText(this, "Blocked download from untrusted source.", Toast.LENGTH_SHORT).show()
+                return@setDownloadListener
+            }
             runCatching {
                 val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
                 val req = DownloadManager.Request(Uri.parse(url)).apply {

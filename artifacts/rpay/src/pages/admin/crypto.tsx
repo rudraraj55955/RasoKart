@@ -29,6 +29,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
@@ -1055,8 +1056,7 @@ export default function AdminCrypto() {
                       </Badge>
                     )}
                   </div>
-                  <Input
-                    type="password"
+                  <PasswordInput
                     disabled={!isSuperAdmin}
                     value={providerForm.apiKey}
                     onChange={(e) => setProviderForm((f) => ({ ...f, apiKey: e.target.value }))}
@@ -1073,8 +1073,7 @@ export default function AdminCrypto() {
                       </Badge>
                     )}
                   </div>
-                  <Input
-                    type="password"
+                  <PasswordInput
                     disabled={!isSuperAdmin}
                     value={providerForm.ipnSecret}
                     onChange={(e) => setProviderForm((f) => ({ ...f, ipnSecret: e.target.value }))}

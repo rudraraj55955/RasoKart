@@ -28,6 +28,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import {
@@ -2384,10 +2385,9 @@ function PaytmPortalCard({
 
             <div>
               <label className="text-xs text-muted-foreground block mb-1">OTP</label>
-              <Input
+              <PasswordInput
                 className="h-8 text-sm font-mono tracking-widest"
                 placeholder="••••••"
-                type="password"
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 maxLength={8}
@@ -2451,11 +2451,10 @@ function PaytmPortalCard({
 
             <div>
               <label className="text-xs text-muted-foreground block mb-1">Paytm Business MPIN</label>
-              <Input
+              <PasswordInput
                 className="h-8 text-sm font-mono tracking-widest"
                 placeholder="Enter MPIN"
                 aria-label="Paytm Business MPIN"
-                type="password"
                 inputMode="numeric"
                 autoComplete="off"
                 maxLength={8}
@@ -2518,10 +2517,9 @@ function PaytmPortalCard({
               <label className="text-xs text-muted-foreground block mb-1">
                 Paytm Business Account Password
               </label>
-              <Input
+              <PasswordInput
                 className="h-8 text-sm"
                 placeholder="Your Paytm Business password"
-                type="password"
                 autoComplete="current-password"
                 value={password}
                 onChange={e => setPassword(e.target.value)}
@@ -3385,10 +3383,9 @@ function PineLabsOnePortalCard({
               <label className="text-xs text-muted-foreground block mb-1">
                 Pine Labs ONE Account Password
               </label>
-              <Input
+              <PasswordInput
                 className="h-8 text-sm"
                 placeholder="Your Pine Labs ONE password"
-                type="password"
                 autoComplete="current-password"
                 value={password}
                 onChange={e => setPassword(e.target.value)}
@@ -3476,10 +3473,9 @@ function PineLabsOnePortalCard({
 
             <div>
               <label className="text-xs text-muted-foreground block mb-1">OTP</label>
-              <Input
+              <PasswordInput
                 className="h-8 text-sm font-mono tracking-widest"
                 placeholder="••••••"
-                type="password"
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 maxLength={8}
@@ -3581,11 +3577,10 @@ function PineLabsOnePortalCard({
 
             <div>
               <label className="text-xs text-muted-foreground block mb-1">Pine Labs ONE MPIN</label>
-              <Input
+              <PasswordInput
                 className="h-8 text-sm font-mono tracking-widest"
                 placeholder="Enter MPIN"
                 aria-label="Pine Labs ONE MPIN"
-                type="password"
                 inputMode="numeric"
                 autoComplete="off"
                 maxLength={8}
