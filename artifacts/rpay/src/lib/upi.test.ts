@@ -1,6 +1,14 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { buildUpiId, buildUpiUrl, getBankHandle } from "./upi.ts";
+import {
+  buildUpiId,
+  buildUpiUrl,
+  getBankHandle,
+  buildStaticUpiPayload,
+  parseUpiPayload,
+  buildUpiAppIntents,
+  formatCheckoutCountdown,
+} from "./upi.ts";
 
 describe("getBankHandle", () => {
   it("maps known IFSC prefixes to their registered UPI handle", () => {
@@ -80,5 +88,85 @@ describe("buildUpiUrl", () => {
     assert.ok(
       url.includes("pa=" + encodeURIComponent("9999@hdfc")),
     );
+  });
+});
+
+describe("buildStaticUpiPayload", () => {
+  it("builds a clean upi://pay payload with VPA, payee name, amount, and cu=INR", () => {
+    const uri = buildStaticUpiPayload({
+      upiId: "rasokart@hdfcbank",
+      amount: "1250.00",
+      payeeName: "RasoKart Store",
+      note: "Order #42",
+    });
+    assert.ok(uri && uri.startsWith("upi://pay?"));
+    const parsed = parseUpiPayload(uri);
+    assert.equal(parsed?.pa, "rasokart@hdfcbank");
+    assert.equal(parsed?.pn, "RasoKart Store");
+    assert.equal(parsed?.am, "1250");
+    assert.equal(parsed?.cu, "INR");
+    assert.equal(parsed?.tn, "Order #42");
+  });
+
+  it("rejects empty or invalid VPA without @", () => {
+    assert.equal(buildStaticUpiPayload({ upiId: "" }), null);
+    assert.equal(buildStaticUpiPayload({ upiId: "not-a-vpa" }), null);
+  });
+
+  it("omits non-positive or invalid amount", () => {
+    const uri = buildStaticUpiPayload({ upiId: "shop@okaxis", amount: "-50" });
+    const parsed = parseUpiPayload(uri);
+    assert.equal(parsed?.am, undefined);
+  });
+});
+
+describe("parseUpiPayload & buildUpiAppIntents", () => {
+  it("rejects non-UPI schemes like javascript: or https: to prevent injection", () => {
+    assert.equal(parseUpiPayload("javascript:alert(1)"), null);
+    assert.equal(parseUpiPayload("https://evil.example/pay?pa=a@b"), null);
+    assert.deepEqual(buildUpiAppIntents("javascript:alert(1)"), []);
+  });
+
+  it("builds GPay, PhonePe, Paytm, BHIM, and generic UPI intents preserving query params", () => {
+    const intents = buildUpiAppIntents("upi://pay?pa=merchant@ybl&pn=Acme+Mart&am=499&cu=INR&tr=ORD99");
+    assert.equal(intents.length, 5);
+    assert.deepEqual(
+      intents.map((i) => i.id),
+      ["gpay", "phonepe", "paytm", "bhim", "generic"],
+    );
+    assert.ok(intents[0].href.startsWith("tez://upi/pay?"));
+    assert.ok(intents[1].href.startsWith("phonepe://pay?"));
+    assert.ok(intents[2].href.startsWith("paytmmp://pay?"));
+    assert.ok(intents[3].href.startsWith("bhim://pay?"));
+    assert.ok(intents[4].href.startsWith("upi://pay?"));
+    for (const intent of intents) {
+      assert.ok(intent.href.includes("pa=merchant%40ybl"));
+      assert.ok(intent.href.includes("am=499"));
+      assert.ok(intent.href.includes("tr=ORD99"));
+    }
+  });
+});
+
+describe("formatCheckoutCountdown", () => {
+  const base = Date.UTC(2026, 11, 21, 10, 0, 0);
+
+  it("returns null for missing or invalid date", () => {
+    assert.equal(formatCheckoutCountdown(null, base), null);
+    assert.equal(formatCheckoutCountdown("not-a-date", base), null);
+  });
+
+  it("flags urgent when <= 5 minutes remaining", () => {
+    const state = formatCheckoutCountdown(new Date(base + 125_000).toISOString(), base);
+    assert.deepEqual(state, { expired: false, label: "2m 05s left", urgent: true });
+  });
+
+  it("returns expired when timestamp is in the past", () => {
+    const state = formatCheckoutCountdown(new Date(base - 1_000).toISOString(), base);
+    assert.deepEqual(state, { expired: true, label: "Expired", urgent: true });
+  });
+
+  it("formats multi-hour countdowns cleanly", () => {
+    const state = formatCheckoutCountdown(new Date(base + (3 * 3600 + 25 * 60) * 1000).toISOString(), base);
+    assert.deepEqual(state, { expired: false, label: "3h 25m left", urgent: false });
   });
 });

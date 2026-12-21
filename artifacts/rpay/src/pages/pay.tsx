@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { useRoute } from "wouter";
+import { useRoute, useSearch } from "wouter";
 import { QRCodeCanvas } from "qrcode.react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Copy, CheckCircle2, Clock, XCircle, Smartphone, Send, AlertCircle, BadgeCheck, Hourglass } from "lucide-react";
+import { Copy, CheckCircle2, XCircle, Smartphone, Send, AlertCircle, BadgeCheck, Hourglass, Radio } from "lucide-react";
 import { toast } from "sonner";
 import { useCompanySettings } from "@/lib/company-settings";
 import { trackEvent } from "@/lib/analytics";
+import { RasoKartLogo } from "@/components/ui/rasokart-logo";
+import { buildStaticUpiPayload } from "@/lib/upi";
+import { UpiIntentButtons, CheckoutCountdownBanner } from "@/components/ui/upi-intent-buttons";
 
 const LS_KEY = (slug: string) => `rasokart_pay_${slug}`;
 
@@ -124,11 +127,19 @@ const POLL_INTERVAL_MS = 12_000;
 export default function PayPage() {
   const { companyName, supportPhone } = useCompanySettings();
   const [, params] = useRoute("/pay/:slug");
+  const search = useSearch();
+  const searchParams = new URLSearchParams(search);
+  const isEmbedded = searchParams.get("embed") === "1";
   const slug = params?.slug ?? "";
 
   const [link, setLink] = useState<PublicLink | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [countdownExpired, setCountdownExpired] = useState(false);
+  const [liveConnected, setLiveConnected] = useState(false);
+  const qrBoxRef = useRef<HTMLDivElement | null>(null);
+  const sseRef = useRef<EventSource | null>(null);
+  const notifiedTerminalRef = useRef<string | null>(null);
 
   // Persisted UTR state from a previous submission on this device
   const [savedUtr, setSavedUtr] = useState<SavedUtrState | null>(null);
@@ -175,31 +186,98 @@ export default function PayPage() {
     }
   }
 
-  // ── Stop polling ──────────────────────────────────────────────────────────
+  function notifyHostCheckoutEvent(type: "rasokart:payment_success" | "rasokart:payment_failed" | "rasokart:close", payload: Record<string, unknown>) {
+    if (!isEmbedded) return;
+    const message = { source: "rasokart_checkout", type, slug, ...payload };
+    try {
+      if (window.opener && !window.opener.closed) {
+        window.opener.postMessage(message, "*");
+      } else if (window.parent && window.parent !== window) {
+        window.parent.postMessage(message, "*");
+      }
+    } catch { /* ignore cross-window postMessage errors */ }
+  }
+
+  function stopLiveStream() {
+    if (sseRef.current) {
+      sseRef.current.close();
+      sseRef.current = null;
+    }
+    setLiveConnected(false);
+  }
+
+  // ── Stop polling & SSE ────────────────────────────────────────────────────
   function stopPolling() {
     if (pollTimerRef.current !== null) {
       clearInterval(pollTimerRef.current);
       pollTimerRef.current = null;
     }
+    stopLiveStream();
   }
 
-  // ── Start polling (fires every POLL_INTERVAL_MS while pending) ───────────
+  // ── Start real-time SSE stream with automatic polling fallback ────────────
   function startPolling(currentSlug: string, txnId: number) {
     stopPolling();
-    pollTimerRef.current = setInterval(async () => {
-      const status = await fetchTxnStatus(currentSlug, txnId, false);
+
+    const handleStatusUpdate = (status: string, updatedAt?: string | null, linkStatus?: string) => {
+      setTxnStatus(status);
+      if (updatedAt !== undefined) setTxnUpdatedAt(updatedAt);
+      if (linkStatus) {
+        setLink((prev) => (prev ? { ...prev, status: linkStatus } : prev));
+      }
       if (status && status !== "pending_verification") {
         stopPolling();
-        // If approved, clear stale pending localStorage
-        if (status === "success") {
+        if (status === "success" || status === "rejected" || status === "failed") {
           try { localStorage.removeItem(LS_KEY(currentSlug)); } catch { /* ignore */ }
         }
-        // If rejected, clear localStorage so the form is re-enabled
-        if (status === "rejected" || status === "failed") {
-          try { localStorage.removeItem(LS_KEY(currentSlug)); } catch { /* ignore */ }
+        if (notifiedTerminalRef.current !== status) {
+          notifiedTerminalRef.current = status;
+          if (status === "success") {
+            notifyHostCheckoutEvent("rasokart:payment_success", { txnId, status });
+          } else if (status === "rejected" || status === "failed") {
+            notifyHostCheckoutEvent("rasokart:payment_failed", { txnId, status });
+          }
         }
       }
-    }, POLL_INTERVAL_MS);
+    };
+
+    const startFallbackInterval = () => {
+      if (pollTimerRef.current !== null) return;
+      pollTimerRef.current = setInterval(async () => {
+        const status = await fetchTxnStatus(currentSlug, txnId, false);
+        if (status) handleStatusUpdate(status);
+      }, POLL_INTERVAL_MS);
+    };
+
+    if (typeof EventSource !== "undefined") {
+      try {
+        const base = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
+        const es = new EventSource(`${base}/api/payment-links/public/${encodeURIComponent(currentSlug)}/events?txnId=${txnId}`);
+        sseRef.current = es;
+        es.onopen = () => setLiveConnected(true);
+        es.addEventListener("status", (ev) => {
+          try {
+            const payload = JSON.parse((ev as MessageEvent).data) as {
+              status?: string;
+              updatedAt?: string | null;
+              linkStatus?: string;
+            };
+            if (payload.status) {
+              handleStatusUpdate(payload.status, payload.updatedAt, payload.linkStatus);
+            }
+          } catch { /* ignore malformed event */ }
+        });
+        es.onerror = () => {
+          stopLiveStream();
+          startFallbackInterval();
+        };
+        return;
+      } catch {
+        // Fall back to interval polling below
+      }
+    }
+
+    startFallbackInterval();
   }
 
   // ── Load link + restore saved UTR state + fetch initial txn status ────────
@@ -367,10 +445,19 @@ export default function PayPage() {
 
   // While the first txn-status fetch is in-flight, don't flip to "active_pay"
   // prematurely — show a brief spinner overlay instead.
+  const effectiveLinkStatus = countdownExpired ? "expired" : link.status;
   const effectiveSaved = (txnStatus === null && txnStatusLoading) ? savedUtr : savedUtr;
-  const mode = deriveMode(link.status, effectiveSaved, txnStatus);
+  const mode = deriveMode(effectiveLinkStatus, effectiveSaved, txnStatus);
 
   const staticUpi = link.staticUpi ?? null;
+  const staticUpiIntentUri = staticUpi
+    ? buildStaticUpiPayload({
+        upiId: staticUpi.upiId,
+        amount: link.amount ?? (customAmount.trim() || null),
+        payeeName: staticUpi.accountHolder ?? link.merchantName ?? "RasoKart Merchant",
+        note: link.title,
+      })
+    : null;
   const upiDeepLink = link.upiPayload ?? "";
   const accent = link.brandColor && isValidColor(link.brandColor) ? link.brandColor : null;
   const accentStyle = accent ? ({ "--brand-accent": accent } as React.CSSProperties) : {};
@@ -398,16 +485,17 @@ export default function PayPage() {
               <img src={link.logoUrl} alt={link.merchantName ?? "Merchant logo"} className="h-10 max-w-[140px] object-contain rounded"
                 onError={e => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
             ) : (
-              <div className="w-8 h-8 rounded-lg flex items-center justify-center border"
-                style={accent
-                  ? { background: `color-mix(in srgb, ${accent} 20%, transparent)`, borderColor: `color-mix(in srgb, ${accent} 30%, transparent)` }
-                  : { background: "hsl(var(--primary)/0.2)", borderColor: "hsl(var(--primary)/0.3)" }}>
-                <CheckCircle2 className="w-4 h-4" style={accent ? { color: accent } : { color: "hsl(var(--primary))" }} />
-              </div>
+              <RasoKartLogo size={32} />
             )}
             {!link.logoUrl && <span className="font-bold text-lg">RasoKart</span>}
           </div>
           {link.merchantName && <p className="text-sm text-muted-foreground">{link.merchantName}</p>}
+          {liveConnected && mode === "my_pending" && (
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-0.5 text-[11px] font-medium text-emerald-400">
+              <Radio className="w-3 h-3 animate-pulse" />
+              Live payment status connected
+            </div>
+          )}
         </div>
 
         <Card className="overflow-hidden">
@@ -624,13 +712,25 @@ export default function PayPage() {
                       className="w-52 h-52 object-contain bg-white rounded-xl shadow-sm p-2"
                       onError={e => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
                   ) : (
-                    <div className="bg-white p-4 rounded-xl shadow-sm">
+                    <div ref={qrBoxRef} className="bg-white p-4 rounded-xl shadow-sm">
                       <QRCodeCanvas
-                        value={`upi://pay?pa=${encodeURIComponent(staticUpi.upiId)}${link.amount ? `&am=${link.amount}` : ""}${staticUpi.accountHolder ? `&pn=${encodeURIComponent(staticUpi.accountHolder)}` : ""}&cu=INR`}
+                        value={staticUpiIntentUri ?? `upi://pay?pa=${encodeURIComponent(staticUpi.upiId)}&cu=INR`}
                         size={200} level="H" includeMargin />
                     </div>
                   )}
                 </div>
+
+                {/* One-Tap Branded UPI App Intents */}
+                {staticUpiIntentUri && (
+                  <UpiIntentButtons
+                    upiPayload={staticUpiIntentUri}
+                    accentColor={accent}
+                    qrContainerRef={staticUpi.qrImageUrl ? undefined : qrBoxRef}
+                    qrDownloadFilename={`rasokart-pay-${slug}.png`}
+                    showCopyString={false}
+                    onIntentLaunch={(appId) => trackEvent("upi_intent_clicked", { app: appId, mode: "static_upi" })}
+                  />
+                )}
 
                 {/* UPI ID row */}
                 <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2">
@@ -703,24 +803,22 @@ export default function PayPage() {
               <>
                 <div className="flex flex-col items-center gap-3">
                   <p className="text-xs text-muted-foreground uppercase tracking-wide">Scan to Pay via UPI</p>
-                  <div className="bg-white p-4 rounded-xl shadow-sm">
+                  <div ref={qrBoxRef} className="bg-white p-4 rounded-xl shadow-sm">
                     <QRCodeCanvas value={upiDeepLink} size={200} level="H" includeMargin />
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="flex-1 h-px bg-border" />
-                  <span className="text-xs text-muted-foreground">or</span>
+                  <span className="text-xs text-muted-foreground">or pay directly</span>
                   <div className="flex-1 h-px bg-border" />
                 </div>
-                <div className="space-y-2">
-                  <Button className="w-full" style={accent ? { background: accent, borderColor: accent, color: "#fff" } : {}} asChild>
-                    <a href={upiDeepLink}><Smartphone className="w-4 h-4 mr-2" />Open in UPI App</a>
-                  </Button>
-                  <Button variant="outline" className="w-full" size="sm"
-                    onClick={() => copyToClipboard(upiDeepLink, "UPI payment string")}>
-                    <Copy className="w-3.5 h-3.5 mr-2" />Copy UPI String
-                  </Button>
-                </div>
+                <UpiIntentButtons
+                  upiPayload={upiDeepLink}
+                  accentColor={accent}
+                  qrContainerRef={qrBoxRef}
+                  qrDownloadFilename={`rasokart-pay-${slug}.png`}
+                  onIntentLaunch={(appId) => trackEvent("upi_intent_clicked", { app: appId, mode: "dynamic_upi" })}
+                />
               </>
             )}
 
@@ -734,12 +832,27 @@ export default function PayPage() {
               </div>
             )}
 
-            {/* Expiry info (for active links with an expiry date) */}
+            {/* Live Expiry Countdown (for active links with an expiry date) */}
             {mode === "active_pay" && link.expiresAt && (
-              <div className="flex items-center gap-2 text-xs text-amber-400 bg-amber-500/8 border border-amber-500/20 rounded-lg px-3 py-2">
-                <Clock className="w-3.5 h-3.5 shrink-0" />
-                <span>Expires {new Date(link.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
-              </div>
+              <CheckoutCountdownBanner
+                expiresAt={link.expiresAt}
+                onExpired={() => setCountdownExpired(true)}
+              />
+            )}
+
+            {isEmbedded && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="w-full text-xs text-muted-foreground"
+                onClick={() => {
+                  notifyHostCheckoutEvent("rasokart:close", { mode });
+                  try { window.close(); } catch { /* ignore */ }
+                }}
+              >
+                Close Checkout Window
+              </Button>
             )}
           </CardContent>
         </Card>

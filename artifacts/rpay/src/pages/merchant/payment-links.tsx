@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Search, Plus, Trash2, Link2, Copy, ExternalLink, CheckCircle2, XCircle, Hash, Pencil } from "lucide-react";
+import { Search, Plus, Trash2, Link2, Copy, ExternalLink, CheckCircle2, XCircle, Hash, Pencil, Code2 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { RasoConfirmModal } from "@/components/ui/raso-confirm-modal";
@@ -119,6 +119,7 @@ export default function MerchantPaymentLinks() {
   const [showCreate, setShowCreate] = useState(false);
   const [editLink, setEditLink] = useState<LinkRow | null>(null);
   const [editMaxPayments, setEditMaxPayments] = useState("");
+  const [embedLink, setEmbedLink] = useState<LinkRow | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
   const [form, setForm] = useState({
@@ -358,6 +359,10 @@ export default function MerchantPaymentLinks() {
                           onClick={() => copyToClipboard(payUrl, "URL")} title="Copy URL">
                           <Copy className="w-3 h-3" />
                         </button>
+                        <button className="text-cyan-400 hover:text-cyan-300 p-0.5 rounded"
+                          onClick={() => setEmbedLink(link)} title="Drop-in Checkout SDK snippet">
+                          <Code2 className="w-3 h-3" />
+                        </button>
                         <a href={payUrl} target="_blank" rel="noopener noreferrer"
                           className="text-muted-foreground hover:text-foreground p-0.5 rounded">
                           <ExternalLink className="w-3 h-3" />
@@ -514,6 +519,41 @@ export default function MerchantPaymentLinks() {
                 {updateMutation.isPending ? "Saving..." : "Save"}
               </Button>
             </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {embedLink && (
+        <Dialog open={true} onOpenChange={open => { if (!open) setEmbedLink(null); }}>
+          <DialogContent className="sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Code2 className="w-4 h-4 text-cyan-400" />
+                Drop-In Checkout SDK (`checkout.js`)
+              </DialogTitle>
+              <p className="text-xs text-muted-foreground">
+                Paste this 5-line snippet on your website or app to launch RasoKart UPI Checkout for{" "}
+                <span className="text-foreground font-medium">{embedLink.title}</span> with live payment callbacks.
+              </p>
+            </DialogHeader>
+            {(() => {
+              const origin = typeof window !== "undefined" ? window.location.origin : "https://rasokart.com";
+              const snippet = `<script src="${origin}/checkout.js"></script>\n<button onclick="openRasoKartPay()">Pay with UPI</button>\n<script>\n  function openRasoKartPay() {\n    RasoKartCheckout.open({\n      slug: "${embedLink.slug}",\n      onSuccess: (res) => console.log("Payment confirmed:", res),\n      onFailure: (err) => console.warn("Payment failed:", err),\n      onClose: () => console.log("Checkout closed")\n    });\n  }\n</script>`;
+              return (
+                <div className="space-y-3 py-1">
+                  <pre className="rounded-lg border border-border/60 bg-muted/40 p-3 text-[11px] leading-relaxed font-mono text-foreground overflow-x-auto whitespace-pre-wrap break-all">
+                    {snippet}
+                  </pre>
+                  <DialogFooter>
+                    <Button variant="outline" onClick={() => setEmbedLink(null)}>Close</Button>
+                    <Button onClick={() => copyToClipboard(snippet, "Checkout SDK snippet")}>
+                      <Copy className="w-3.5 h-3.5 mr-1.5" />
+                      Copy Snippet
+                    </Button>
+                  </DialogFooter>
+                </div>
+              );
+            })()}
           </DialogContent>
         </Dialog>
       )}

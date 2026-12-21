@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRoute } from "wouter";
 import { QRCodeCanvas } from "qrcode.react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Copy, XCircle, Clock, Smartphone, CheckCircle2 } from "lucide-react";
-import { toast } from "sonner";
+import { XCircle } from "lucide-react";
+import { RasoKartLogo } from "@/components/ui/rasokart-logo";
+import { UpiIntentButtons, CheckoutCountdownBanner } from "@/components/ui/upi-intent-buttons";
 
 type PublicQr = {
   id: number;
@@ -20,10 +20,6 @@ type PublicQr = {
   brandColor?: string | null;
 };
 
-function copyToClipboard(text: string, label: string) {
-  navigator.clipboard.writeText(text).then(() => toast.success(`${label} copied`));
-}
-
 function isValidColor(color: string): boolean {
   return /^#[0-9a-f]{3,8}$/i.test(color) || /^(rgb|hsl)a?\(.+\)$/i.test(color);
 }
@@ -35,6 +31,8 @@ export default function QrPayPage() {
   const [qr, setQr] = useState<PublicQr | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [countdownExpired, setCountdownExpired] = useState(false);
+  const qrBoxRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -76,7 +74,7 @@ export default function QrPayPage() {
     );
   }
 
-  const isExpired = qr.expiresAt ? new Date(qr.expiresAt) < new Date() : false;
+  const isExpired = countdownExpired || (qr.expiresAt ? new Date(qr.expiresAt) < new Date() : false);
   const isInactive = qr.status === "inactive";
   const isExpiredStatus = qr.status === "expired" || isExpired;
   const isUnavailable = isInactive || isExpiredStatus;
@@ -98,18 +96,7 @@ export default function QrPayPage() {
                 onError={e => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
               />
             ) : (
-              <div
-                className="w-8 h-8 rounded-lg flex items-center justify-center border"
-                style={accent
-                  ? { background: `color-mix(in srgb, ${accent} 20%, transparent)`, borderColor: `color-mix(in srgb, ${accent} 30%, transparent)` }
-                  : { background: "hsl(var(--primary)/0.2)", borderColor: "hsl(var(--primary)/0.3)" }
-                }
-              >
-                <CheckCircle2
-                  className="w-4 h-4"
-                  style={accent ? { color: accent } : { color: "hsl(var(--primary))" }}
-                />
-              </div>
+              <RasoKartLogo size={32} />
             )}
             {!qr.logoUrl && <span className="font-bold text-lg">RasoKart</span>}
           </div>
@@ -175,7 +162,7 @@ export default function QrPayPage() {
                 {/* QR Code */}
                 <div className="flex flex-col items-center gap-3">
                   <p className="text-xs text-muted-foreground uppercase tracking-wide">Scan to Pay via UPI</p>
-                  <div className="bg-white p-4 rounded-xl shadow-sm">
+                  <div ref={qrBoxRef} className="bg-white p-4 rounded-xl shadow-sm">
                     <QRCodeCanvas value={qr.payload} size={200} level="H" includeMargin />
                   </div>
                 </div>
@@ -183,37 +170,26 @@ export default function QrPayPage() {
                 {/* Divider */}
                 <div className="flex items-center gap-3">
                   <div className="flex-1 h-px bg-border" />
-                  <span className="text-xs text-muted-foreground">or</span>
+                  <span className="text-xs text-muted-foreground">or pay directly</span>
                   <div className="flex-1 h-px bg-border" />
                 </div>
 
-                {/* Open in UPI App */}
-                <div className="space-y-2">
-                  <Button
-                    className="w-full"
-                    style={accent ? { background: accent, borderColor: accent, color: "#fff" } : {}}
-                    asChild
-                  >
-                    <a href={qr.payload}>
-                      <Smartphone className="w-4 h-4 mr-2" />
-                      Open in UPI App
-                    </a>
-                  </Button>
-                  <Button variant="outline" className="w-full" size="sm"
-                    onClick={() => copyToClipboard(qr.payload, "UPI payment string")}>
-                    <Copy className="w-3.5 h-3.5 mr-2" />
-                    Copy UPI String
-                  </Button>
-                </div>
+                {/* One-Tap Branded UPI Intents + Copy + Save QR */}
+                <UpiIntentButtons
+                  upiPayload={qr.payload}
+                  accentColor={accent}
+                  qrContainerRef={qrBoxRef}
+                  qrDownloadFilename={`rasokart-qr-${qr.id}.png`}
+                />
               </>
             )}
 
-            {/* Expiry info */}
+            {/* Live Expiry Countdown */}
             {qr.expiresAt && !isUnavailable && (
-              <div className="flex items-center gap-2 text-xs text-amber-400 bg-amber-500/8 border border-amber-500/20 rounded-lg px-3 py-2">
-                <Clock className="w-3.5 h-3.5 shrink-0" />
-                <span>Expires {new Date(qr.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
-              </div>
+              <CheckoutCountdownBanner
+                expiresAt={qr.expiresAt}
+                onExpired={() => setCountdownExpired(true)}
+              />
             )}
           </CardContent>
         </Card>
