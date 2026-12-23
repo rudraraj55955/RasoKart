@@ -34,6 +34,7 @@ import { eq, and, desc, asc, ne, gte, sql, inArray } from "drizzle-orm";
 import { requireAuth, requireAdmin } from "../middlewares/auth";
 import { simulateRouting, buildFailoverEventList } from "../helpers/smartRouter";
 import type { FailoverEventRow, RecoveryEventRow } from "../helpers/smartRouter";
+import { smartRoutingCircuitBreaker } from "../helpers/circuitBreaker";
 import { usersTable } from "@workspace/db";
 import { createBulkNotifications } from "../helpers/notifications";
 
@@ -887,7 +888,9 @@ router.get("/status", async (req, res, next) => {
         priority: r.priority,
         weightPercent: r.weightPercent,
         isEnabled: r.isEnabled,
+        circuitState: smartRoutingCircuitBreaker.getState(r.providerKey),
       })),
+      circuitBreakers: smartRoutingCircuitBreaker.getSnapshot(),
       metrics24h: metrics.map(m => ({
         providerKey: m.providerKey,
         successRate: Number(m.successRate ?? 0),

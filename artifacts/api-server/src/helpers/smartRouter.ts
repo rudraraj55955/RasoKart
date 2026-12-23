@@ -28,6 +28,7 @@ import {
 import { eq, and, desc, inArray, sql, gte } from "drizzle-orm";
 import type { Logger } from "pino";
 import { createBulkNotifications } from "./notifications";
+import { smartRoutingCircuitBreaker } from "./circuitBreaker";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -126,18 +127,26 @@ export async function selectProvider(
 
   if (rules.length === 0) return null;
 
+  // Circuit-breaker health filter: bypass providers with an OPEN circuit unless
+  // every candidate is tripped (safe fail-open ordered by earliest cooldown expiry).
+  const { healthy: healthyRules, allTripped } = smartRoutingCircuitBreaker.filterHealthy(rules);
+  if (allTripped) {
+    ctx.logger?.warn({ configName, candidateCount: rules.length }, "Smart routing: all provider circuits open — failing open");
+  }
+  const activeRules = healthyRules;
+
   // Sort / select by strategy
-  let selectedRule = rules[0];
+  let selectedRule = activeRules[0];
 
   switch (config.strategy) {
     case "priority":
-      rules.sort((a, b) => a.priority - b.priority);
-      selectedRule = rules[0];
+      activeRules.sort((a, b) => a.priority - b.priority);
+      selectedRule = activeRules[0];
       break;
 
     case "success_rate": {
       // Load recent success rates
-      const providerKeys = rules.map(r => r.providerKey);
+      const providerKeys = activeRules.map(r => r.providerKey);
       const metrics = await db.select().from(providerMetricsTable)
         .where(and(
           inArray(providerMetricsTable.providerKey, providerKeys),
@@ -147,8 +156,8 @@ export async function selectProvider(
 
       // Threshold: if success rate < threshold, deprioritize (but still use as fallback)
       const threshold = Number(config.minSuccessRateThreshold ?? 80);
-      const preferred = rules.filter(r => (rateMap.get(r.providerKey) ?? 100) >= threshold);
-      const fallback = rules.filter(r => (rateMap.get(r.providerKey) ?? 100) < threshold);
+      const preferred = activeRules.filter(r => (rateMap.get(r.providerKey) ?? 100) >= threshold);
+      const fallback = activeRules.filter(r => (rateMap.get(r.providerKey) ?? 100) < threshold);
 
       const sorted = [
         ...preferred.sort((a, b) => (rateMap.get(b.providerKey) ?? 0) - (rateMap.get(a.providerKey) ?? 0)),
@@ -160,10 +169,10 @@ export async function selectProvider(
 
     case "percentage": {
       // Weighted-random selection
-      const total = rules.reduce((s, r) => s + r.weightPercent, 0);
+      const total = activeRules.reduce((s, r) => s + r.weightPercent, 0);
       let rand = Math.random() * total;
-      selectedRule = rules[rules.length - 1]; // default to last
-      for (const rule of rules) {
+      selectedRule = activeRules[activeRules.length - 1]; // default to last
+      for (const rule of activeRules) {
         rand -= rule.weightPercent;
         if (rand <= 0) { selectedRule = rule; break; }
       }
@@ -171,16 +180,18 @@ export async function selectProvider(
     }
 
     case "round_robin": {
-      const idx = (rrCounters[configName] ?? 0) % rules.length;
-      selectedRule = rules[idx];
-      rrCounters[configName] = (idx + 1) % rules.length;
+      const idx = (rrCounters[configName] ?? 0) % activeRules.length;
+      selectedRule = activeRules[idx];
+      rrCounters[configName] = (idx + 1) % activeRules.length;
       break;
     }
 
     default:
-      rules.sort((a, b) => a.priority - b.priority);
-      selectedRule = rules[0];
+      activeRules.sort((a, b) => a.priority - b.priority);
+      selectedRule = activeRules[0];
   }
+
+  smartRoutingCircuitBreaker.markProbeDispatched(selectedRule.providerKey);
 
   // Create routing log entry
   const [log] = await db.insert(routingLogsTable).values({
@@ -233,6 +244,8 @@ export async function recordRoutingResult(params: {
   errorMessage?: string;
 }): Promise<void> {
   const { routingLogId, providerKey, result, responseTimeMs, publicReferenceId, providerReferenceId, errorMessage } = params;
+
+  smartRoutingCircuitBreaker.recordOutcome(providerKey, result);
 
   // Update log entry
   await db.update(routingLogsTable)

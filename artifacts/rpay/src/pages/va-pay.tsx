@@ -1,10 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRoute } from "wouter";
+import { QRCodeCanvas } from "qrcode.react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Copy, XCircle, CheckCircle2, Building2, User, Hash, Landmark } from "lucide-react";
+import { Copy, XCircle, Building2, User, Hash, Landmark, Smartphone } from "lucide-react";
 import { toast } from "sonner";
+import { RasoKartLogo } from "@/components/ui/rasokart-logo";
+import { buildUpiId, buildUpiUrl } from "@/lib/upi";
+import { UpiIntentButtons } from "@/components/ui/upi-intent-buttons";
 
 type PublicVa = {
   id: number;
@@ -82,6 +86,7 @@ export default function VaPayPage() {
   const [va, setVa] = useState<PublicVa | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const qrBoxRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -142,18 +147,7 @@ export default function VaPayPage() {
                 onError={e => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
               />
             ) : (
-              <div
-                className="w-8 h-8 rounded-lg flex items-center justify-center border"
-                style={accent
-                  ? { background: `color-mix(in srgb, ${accent} 20%, transparent)`, borderColor: `color-mix(in srgb, ${accent} 30%, transparent)` }
-                  : { background: "hsl(var(--primary)/0.2)", borderColor: "hsl(var(--primary)/0.3)" }
-                }
-              >
-                <CheckCircle2
-                  className="w-4 h-4"
-                  style={accent ? { color: accent } : { color: "hsl(var(--primary))" }}
-                />
-              </div>
+              <RasoKartLogo size={32} />
             )}
             {!va.logoUrl && <span className="font-bold text-lg">RasoKart</span>}
           </div>
@@ -226,10 +220,39 @@ export default function VaPayPage() {
                   value={va.bankName}
                   accent={accent}
                 />
+                <DetailRow
+                  icon={Smartphone}
+                  label="Direct UPI ID (Auto-Reconciled)"
+                  value={buildUpiId(va.accountNumber, va.ifsc)}
+                  copyLabel="Virtual UPI ID"
+                  accent={accent}
+                />
+
+                <div className="mt-5 pt-5 border-t border-border/50 space-y-4">
+                  <div className="flex flex-col items-center gap-2.5">
+                    <p className="text-xs text-muted-foreground uppercase tracking-wide">
+                      Scan or Tap to Pay via UPI
+                    </p>
+                    <div ref={qrBoxRef} className="bg-white p-3.5 rounded-xl shadow-sm">
+                      <QRCodeCanvas
+                        value={buildUpiUrl(va.accountNumber, va.ifsc, va.accountHolder)}
+                        size={176}
+                        level="H"
+                        includeMargin
+                      />
+                    </div>
+                  </div>
+                  <UpiIntentButtons
+                    upiPayload={buildUpiUrl(va.accountNumber, va.ifsc, va.accountHolder)}
+                    accentColor={accent}
+                    qrContainerRef={qrBoxRef}
+                    qrDownloadFilename={`rasokart-va-${va.id}.png`}
+                  />
+                </div>
 
                 <div className="mt-5 p-3 rounded-lg bg-muted/40 border border-border/40">
                   <p className="text-xs text-muted-foreground leading-relaxed">
-                    Use the account details above to make an NEFT / IMPS / RTGS transfer from your bank. Payments are typically credited within minutes.
+                    Pay instantly via UPI above or make an NEFT / IMPS / RTGS transfer using the account details. Payments auto-reconcile directly to this merchant.
                   </p>
                 </div>
               </div>

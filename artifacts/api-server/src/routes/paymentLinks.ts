@@ -3,6 +3,15 @@ import { db, paymentLinksTable, merchantsTable, merchantConnectionsTable, transa
 import { eq, and, ilike, count, desc, gte, lte, or, sql, isNull, ne } from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth";
 import { checkPlanLimit, rejectWithLimitError } from "../helpers/planLimits";
+import {
+  SSE_POLL_INTERVAL_MS,
+  SSE_HEARTBEAT_MS,
+  SSE_MAX_DURATION_MS,
+  formatSseEvent,
+  isTerminalCheckoutState,
+  buildStatusFingerprint,
+  type CheckoutSsePayload,
+} from "../helpers/paymentLinkSse";
 import { deriveVpa, buildUpiPayload, deriveUpiPayloadFromConnections } from "../helpers/upiPayload";
 import {
   buildPaymentLinkSummary,
@@ -240,6 +249,139 @@ router.get("/public/:slug/txn/:txnId", async (req, res) => {
     linkStatus:      row.linkStatus,
     linkMaxPayments: row.linkMaxPayments ?? null,
   });
+});
+
+// ── GET /api/payment-links/public/:slug/events (no auth, SSE) ────────────────
+// Streams real-time payment link / transaction status transitions so checkout
+// pages flip to Paid/Failed within ~2s without manual refresh.
+router.get("/public/:slug/events", async (req, res) => {
+  const slug = req.params["slug"] as string;
+  const rawTxnId = req.query["txnId"];
+  const parsedTxnId = rawTxnId != null && String(rawTxnId).trim() !== "" ? parseInt(String(rawTxnId), 10) : null;
+  if (parsedTxnId !== null && isNaN(parsedTxnId)) {
+    res.status(400).json({ error: "Invalid transaction ID" });
+    return;
+  }
+
+  async function loadSnapshot(): Promise<CheckoutSsePayload | null> {
+    if (parsedTxnId !== null) {
+      const rows = await db
+        .select({
+          txStatus: transactionsTable.status,
+          txAmount: transactionsTable.amount,
+          txUtr: transactionsTable.utr,
+          txUpdatedAt: transactionsTable.updatedAt,
+          linkStatus: paymentLinksTable.status,
+        })
+        .from(transactionsTable)
+        .innerJoin(paymentLinksTable, and(
+          eq(paymentLinksTable.id, transactionsTable.paymentLinkId!),
+          eq(paymentLinksTable.slug, slug),
+        ))
+        .where(eq(transactionsTable.id, parsedTxnId))
+        .limit(1);
+
+      if (!rows.length) return null;
+      const r = rows[0];
+      return {
+        slug,
+        txnId: parsedTxnId,
+        status: r.txStatus,
+        linkStatus: r.linkStatus,
+        amount: r.txAmount ?? null,
+        utr: r.txUtr ?? null,
+        updatedAt: r.txUpdatedAt instanceof Date ? r.txUpdatedAt.toISOString() : (r.txUpdatedAt ?? null),
+      };
+    }
+
+    const linkRows = await db
+      .select({
+        status: paymentLinksTable.status,
+        amount: paymentLinksTable.amount,
+        updatedAt: paymentLinksTable.updatedAt,
+      })
+      .from(paymentLinksTable)
+      .where(eq(paymentLinksTable.slug, slug))
+      .limit(1);
+
+    if (!linkRows.length) return null;
+    const lr = linkRows[0];
+    return {
+      slug,
+      status: lr.status,
+      linkStatus: lr.status,
+      amount: lr.amount ?? null,
+      utr: null,
+      updatedAt: lr.updatedAt instanceof Date ? lr.updatedAt.toISOString() : (lr.updatedAt ?? null),
+    };
+  }
+
+  const initial = await loadSnapshot();
+  if (!initial) {
+    res.status(404).json({ error: "Payment link or transaction not found" });
+    return;
+  }
+
+  res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+  res.flushHeaders?.();
+
+  let closed = false;
+  let lastFingerprint = buildStatusFingerprint(initial);
+  let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  let maxTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    if (pollTimer) clearInterval(pollTimer);
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
+    if (maxTimer) clearTimeout(maxTimer);
+    try { res.end(); } catch { /* ignore */ }
+  };
+
+  req.on("close", cleanup);
+  req.on("error", cleanup);
+
+  res.write(formatSseEvent("status", initial));
+  if (isTerminalCheckoutState(parsedTxnId !== null ? initial.status : null, initial.linkStatus)) {
+    cleanup();
+    return;
+  }
+
+  pollTimer = setInterval(async () => {
+    if (closed) return;
+    try {
+      const snap = await loadSnapshot();
+      if (!snap || closed) { cleanup(); return; }
+      const fp = buildStatusFingerprint(snap);
+      if (fp !== lastFingerprint) {
+        lastFingerprint = fp;
+        res.write(formatSseEvent("status", snap));
+      }
+      if (isTerminalCheckoutState(parsedTxnId !== null ? snap.status : null, snap.linkStatus)) {
+        cleanup();
+      }
+    } catch {
+      cleanup();
+    }
+  }, SSE_POLL_INTERVAL_MS);
+
+  heartbeatTimer = setInterval(() => {
+    if (!closed) {
+      try { res.write(": keepalive\n\n"); } catch { cleanup(); }
+    }
+  }, SSE_HEARTBEAT_MS);
+
+  maxTimer = setTimeout(() => {
+    if (!closed) {
+      try { res.write(formatSseEvent("timeout", { reason: "max_stream_duration" })); } catch { /* ignore */ }
+      cleanup();
+    }
+  }, SSE_MAX_DURATION_MS);
 });
 
 // ── POST /api/payment-links/public/:slug/utr (no auth) ────────────────────────
