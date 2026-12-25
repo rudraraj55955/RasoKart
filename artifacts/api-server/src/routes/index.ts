@@ -123,6 +123,7 @@ import cryptoPublicRouter from "./cryptoPublic";
 import bankingRouter from "./banking";
 import bankingPhase2Router from "./bankingPhase2";
 import bankingWebhookRouter from "./bankingWebhook";
+import p2pEscrowRouter from "./p2pEscrow";
 
 const router: IRouter = Router();
 
@@ -333,6 +334,9 @@ router.use("/crypto", cryptoRouter);
 router.use("/banking/webhooks", bankingWebhookRouter);
 router.use("/banking", bankingRouter);
 router.use("/banking", bankingPhase2Router);
+
+// P2P Merchant-to-Merchant Instant Transfers & Protected Escrow Module
+router.use("/p2p-escrow", p2pEscrowRouter);
 
 // Dev-only test support: OTP capture helper.
 // NEVER reachable in production — guarded both here and inside the handler.

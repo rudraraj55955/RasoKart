@@ -3534,6 +3534,39 @@ async function runGuard(executor: GuardExecutor = db): Promise<void> {
     logger.info({ table: "banking_transactions" }, "schema_guard_table_created");
   });
 
+  await block("p2p_escrow_transfers", async () => {
+    await exec.execute(sql`
+      CREATE TABLE IF NOT EXISTS p2p_escrow_transfers (
+        id                     SERIAL PRIMARY KEY,
+        reference_code         TEXT NOT NULL UNIQUE,
+        mode                   TEXT NOT NULL DEFAULT 'instant',
+        sender_merchant_id     INTEGER NOT NULL,
+        recipient_merchant_id  INTEGER NOT NULL,
+        initiated_by_user_id   INTEGER NOT NULL,
+        amount                 NUMERIC(14, 2) NOT NULL,
+        fee_amount             NUMERIC(14, 2) NOT NULL DEFAULT 0.00,
+        net_amount             NUMERIC(14, 2) NOT NULL,
+        currency               TEXT NOT NULL DEFAULT 'INR',
+        status                 TEXT NOT NULL DEFAULT 'completed',
+        note                   TEXT,
+        release_condition      TEXT,
+        dispute_reason         TEXT,
+        resolution_note        TEXT,
+        resolved_by_user_id    INTEGER,
+        expires_at             TIMESTAMPTZ,
+        idempotency_key        TEXT,
+        settled_at             TIMESTAMPTZ,
+        created_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at             TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await exec.execute(sql`CREATE INDEX IF NOT EXISTS p2p_escrow_sender_created_idx ON p2p_escrow_transfers(sender_merchant_id, created_at)`);
+    await exec.execute(sql`CREATE INDEX IF NOT EXISTS p2p_escrow_recipient_created_idx ON p2p_escrow_transfers(recipient_merchant_id, created_at)`);
+    await exec.execute(sql`CREATE INDEX IF NOT EXISTS p2p_escrow_status_mode_idx ON p2p_escrow_transfers(status, mode)`);
+    await exec.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS p2p_escrow_sender_idem_uniq ON p2p_escrow_transfers(sender_merchant_id, idempotency_key) WHERE idempotency_key IS NOT NULL`);
+    logger.info({ table: "p2p_escrow_transfers" }, "schema_guard_table_created");
+  });
+
   _guardStatus = "pass";
   logger.info("schema_guard_completed");
 }
