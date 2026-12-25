@@ -154,6 +154,7 @@ import AdminSmartRouting from "@/pages/admin/smart-routing";
 import AdminModuleControl from "@/pages/admin/module-control";
 import AdminWallets from "@/pages/admin/wallets";
 import AdminWalletDetail from "@/pages/admin/wallet-detail";
+import AdminP2pEscrowPage from "@/pages/admin/p2p-escrow";
 import AdminSupportTickets from "@/pages/admin/support-tickets";
 import AdminMerchantVerifications from "@/pages/admin/merchant-verifications";
 import AdminUtrVerifications from "@/pages/admin/utr-verifications";
@@ -195,6 +196,7 @@ import MerchantProfile from "@/pages/merchant/profile";
 import MerchantRasokartServices from "@/pages/merchant/rasokart-services";
 import MerchantVerification from "@/pages/merchant/verification";
 import MerchantWallet from "@/pages/merchant/wallet";
+import MerchantP2pEscrowPage from "@/pages/merchant/p2p-escrow";
 import AdminKycReview from "@/pages/admin/kyc-review";
 import MerchantReports from "@/pages/merchant/reports";
 import AdminReports from "@/pages/admin/reports";
@@ -587,6 +589,7 @@ function Router() {
       <Route path="/admin/module-control"><AdminRoute component={AdminModuleControl} /></Route>
       <Route path="/admin/wallets/:merchantId"><AdminRoute component={AdminWalletDetail} /></Route>
       <Route path="/admin/wallets"><AdminRoute component={AdminWallets} /></Route>
+      <Route path="/admin/p2p-escrow"><AdminRoute component={AdminP2pEscrowPage} /></Route>
       <Route path="/admin/kyc-review"><AdminRoute component={AdminKycReview} /></Route>
       <Route path="/admin/merchant-verifications"><AdminRoute component={AdminMerchantVerifications} /></Route>
       <Route path="/admin/reports"><AdminRoute component={AdminReports} /></Route>
@@ -637,6 +640,7 @@ function Router() {
       <Route path="/merchant/rasokart-services"><MerchantRoute component={MerchantRasokartServices} /></Route>
       <Route path="/merchant/verification"><MerchantRoute component={MerchantVerification} /></Route>
       <Route path="/merchant/wallet"><MerchantRoute component={MerchantWallet} /></Route>
+      <Route path="/merchant/p2p-escrow"><MerchantRoute component={MerchantP2pEscrowPage} /></Route>
       <Route path="/merchant/reports"><MerchantRoute component={MerchantReports} /></Route>
       <Route path="/merchant/support"><MerchantRoute component={MerchantSupport} /></Route>
       <Route path="/merchant/account-statement"><MerchantRoute component={MerchantAccountStatement} /></Route>

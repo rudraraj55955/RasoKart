@@ -367,6 +367,7 @@ function MerchantSidebar() {
         { title: "Payouts", icon: Landmark, href: "/merchant/payouts", locked: false, lockReason: null },
         { title: "Settlements", icon: FileText, href: "/merchant/settlements", locked: false, lockReason: null },
         { title: "Wallet", icon: Wallet, href: "/merchant/wallet", locked: false, lockReason: null },
+        { title: "P2P & Escrow", icon: Lock, href: "/merchant/p2p-escrow", locked: false, lockReason: null },
         { title: "Balance Ledger", icon: BookMarked, href: "/merchant/ledger", locked: false, lockReason: null },
         { title: "Reports", icon: BarChart3, href: "/merchant/reports", locked: false, lockReason: null },
         { title: "Account Statement", icon: FileText, href: "/merchant/account-statement", locked: false, lockReason: null },
@@ -589,6 +590,7 @@ const ADMIN_NAV = [
       { title: "Transactions", icon: ArrowRightLeft, href: "/admin/transactions" },
       { title: "Balance Ledger", icon: BookMarked, href: "/admin/ledger" },
       { title: "Wallets", icon: Wallet, href: "/admin/wallets" },
+      { title: "P2P & Escrow", icon: Lock, href: "/admin/p2p-escrow" },
     ],
   },
   {
