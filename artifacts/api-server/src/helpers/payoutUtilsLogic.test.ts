@@ -5,7 +5,7 @@ import {
   isValidIfsc,
   mapRazorpayIfscPayload,
   extractJsonFromVisionText,
-} from "./payoutUtilsLogic.ts";
+} from "./payoutUtilsLogic";
 
 describe("payoutUtilsLogic", () => {
   it("normalizes IFSC codes and fixes OCR O->0 in 5th position", () => {
