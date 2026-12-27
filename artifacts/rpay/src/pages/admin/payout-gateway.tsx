@@ -26,6 +26,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useDisableGatewayGuard } from "@/components/admin/disable-gateway-dialog";
 import { CredentialHistoryDialog } from "@/components/admin/credential-history-dialog";
+import { SmartPayoutAutofill, IfscStatusHint } from "@/components/payouts/smart-payout-autofill";
+import { findRecentDuplicatePayout, type ParsedPayoutDetails } from "@/lib/payout-smart-parser";
 import { toast } from "sonner";
 import {
   Save, Eye, EyeOff, RefreshCw, Upload, Plus, RotateCcw, ChevronLeft, ChevronRight,
@@ -875,17 +877,56 @@ function SettingsTab() {
 }
 
 // ── Add Payout Dialog ──────────────────────────────────────────────────────────
-function AddPayoutDialog({ open, onClose, onSuccess }: { open: boolean; onClose: () => void; onSuccess: () => void }) {
-  const [beneficiaryName, setBeneficiaryName] = useState("");
-  const [accountNumber, setAccountNumber] = useState("");
-  const [ifsc, setIfsc] = useState("");
-  const [upiId, setUpiId] = useState("");
-  const [amount, setAmount] = useState("");
-  const [remark, setRemark] = useState("");
-  const [mode, setMode] = useState<"bank" | "upi">("bank");
+function AddPayoutDialog({
+  open,
+  onClose,
+  onSuccess,
+  recentRows,
+  initialPrefill,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSuccess: () => void;
+  recentRows: PayoutRow[];
+  initialPrefill?: Partial<{
+    beneficiaryName: string;
+    accountNumber: string;
+    ifsc: string;
+    upiId: string;
+    amount: string;
+    remark: string;
+    mode: "bank" | "upi";
+  }> | null;
+}) {
+  const [beneficiaryName, setBeneficiaryName] = useState(initialPrefill?.beneficiaryName ?? "");
+  const [accountNumber, setAccountNumber] = useState(initialPrefill?.accountNumber ?? "");
+  const [ifsc, setIfsc] = useState(initialPrefill?.ifsc ?? "");
+  const [upiId, setUpiId] = useState(initialPrefill?.upiId ?? "");
+  const [amount, setAmount] = useState(initialPrefill?.amount ?? "");
+  const [remark, setRemark] = useState(initialPrefill?.remark ?? "");
+  const [mode, setMode] = useState<"bank" | "upi">(initialPrefill?.mode ?? "bank");
   const [creating, setCreating] = useState(false);
+  const [duplicateConfirmed, setDuplicateConfirmed] = useState(false);
 
   const { mutateAsync: createPayout } = useCreatePayout({ request: { headers: AUTH_HEADERS }, mutation: {} });
+
+  const duplicateHit = findRecentDuplicatePayout(recentRows, {
+    accountNumber: mode === "bank" ? accountNumber : undefined,
+    upiId: mode === "upi" ? upiId : undefined,
+    amount: parseFloat(amount),
+  });
+
+  function applySmartFill(parsed: ParsedPayoutDetails) {
+    if (parsed.beneficiaryName) setBeneficiaryName(parsed.beneficiaryName);
+    if (parsed.accountNumber) setAccountNumber(parsed.accountNumber);
+    if (parsed.ifsc) setIfsc(parsed.ifsc);
+    if (parsed.upiId) setUpiId(parsed.upiId);
+    if (parsed.amount) setAmount(parsed.amount);
+    if (parsed.remark) setRemark(parsed.remark);
+    if (parsed.suggestedMode === "UPI") setMode("upi");
+    else if (parsed.suggestedMode === "IMPS") setMode("bank");
+    setDuplicateConfirmed(false);
+  }
 
   async function handleSubmit() {
     if (!beneficiaryName.trim()) { toast.error("Beneficiary name is required"); return; }
@@ -896,6 +937,10 @@ function AddPayoutDialog({ open, onClose, onSuccess }: { open: boolean; onClose:
     }
     if (mode === "upi" && !upiId.trim()) {
       toast.error("UPI ID is required for UPI transfer"); return;
+    }
+    if (duplicateHit && !duplicateConfirmed) {
+      toast.warning("Possible duplicate payout detected — tick confirmation below to proceed.");
+      return;
     }
 
     setCreating(true);
@@ -922,7 +967,7 @@ function AddPayoutDialog({ open, onClose, onSuccess }: { open: boolean; onClose:
 
   return (
     <Dialog open={open} onOpenChange={v => { if (!v) onClose(); }}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Banknote className="w-4 h-4 text-emerald-400" />
@@ -930,6 +975,8 @@ function AddPayoutDialog({ open, onClose, onSuccess }: { open: boolean; onClose:
           </DialogTitle>
         </DialogHeader>
         <div className="space-y-4 py-2">
+          <SmartPayoutAutofill onApply={applySmartFill} />
+
           <div className="space-y-2">
             <Label>Beneficiary Name <span className="text-destructive">*</span></Label>
             <Input placeholder="e.g. John Doe" value={beneficiaryName} onChange={e => setBeneficiaryName(e.target.value)} />
@@ -938,8 +985,8 @@ function AddPayoutDialog({ open, onClose, onSuccess }: { open: boolean; onClose:
           <div className="space-y-2">
             <Label>Transfer Mode</Label>
             <div className="flex gap-2">
-              <Button size="sm" variant={mode === "bank" ? "default" : "outline"} onClick={() => setMode("bank")}>Bank Account</Button>
-              <Button size="sm" variant={mode === "upi" ? "default" : "outline"} onClick={() => setMode("upi")}>UPI</Button>
+              <Button type="button" size="sm" variant={mode === "bank" ? "default" : "outline"} onClick={() => setMode("bank")}>Bank Account</Button>
+              <Button type="button" size="sm" variant={mode === "upi" ? "default" : "outline"} onClick={() => setMode("upi")}>UPI</Button>
             </div>
           </div>
 
@@ -947,32 +994,53 @@ function AddPayoutDialog({ open, onClose, onSuccess }: { open: boolean; onClose:
             <>
               <div className="space-y-2">
                 <Label>Account Number <span className="text-destructive">*</span></Label>
-                <Input placeholder="e.g. 1234567890" value={accountNumber} onChange={e => setAccountNumber(e.target.value)} />
+                <Input placeholder="e.g. 1234567890" className="font-mono" value={accountNumber} onChange={e => { setAccountNumber(e.target.value.replace(/\s+/g, "")); setDuplicateConfirmed(false); }} />
               </div>
               <div className="space-y-2">
                 <Label>IFSC Code <span className="text-destructive">*</span></Label>
-                <Input placeholder="e.g. SBIN0001234" value={ifsc} onChange={e => setIfsc(e.target.value.toUpperCase())} />
+                <Input placeholder="e.g. SBIN0001234" className="font-mono uppercase" value={ifsc} onChange={e => setIfsc(e.target.value.toUpperCase())} />
+                <IfscStatusHint ifsc={ifsc} />
               </div>
             </>
           ) : (
             <div className="space-y-2">
               <Label>UPI ID <span className="text-destructive">*</span></Label>
-              <Input placeholder="e.g. merchant@upi" value={upiId} onChange={e => setUpiId(e.target.value)} />
+              <Input placeholder="e.g. merchant@upi" className="font-mono" value={upiId} onChange={e => { setUpiId(e.target.value); setDuplicateConfirmed(false); }} />
             </div>
           )}
 
           <div className="space-y-2">
             <Label>Amount (₹) <span className="text-destructive">*</span></Label>
-            <Input type="number" min="1" placeholder="e.g. 10000" value={amount} onChange={e => setAmount(e.target.value)} />
+            <Input type="number" min="1" placeholder="e.g. 10000" value={amount} onChange={e => { setAmount(e.target.value); setDuplicateConfirmed(false); }} />
           </div>
           <div className="space-y-2">
             <Label>Remark <span className="text-muted-foreground text-xs">(optional)</span></Label>
             <Input placeholder="e.g. Settlement for July" value={remark} onChange={e => setRemark(e.target.value)} />
           </div>
+
+          {duplicateHit && (
+            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 space-y-2 text-xs text-amber-300">
+              <p className="font-semibold flex items-center gap-1.5">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                Possible Duplicate Payout ({duplicateHit.ageMinutes}m ago)
+              </p>
+              <p className="text-amber-200/80">
+                A payout of ₹{Number(duplicateHit.row.amount).toLocaleString("en-IN")} to this same destination ({duplicateHit.row.transferId ?? `#${duplicateHit.row.id}`}) was created {duplicateHit.ageMinutes} min ago.
+              </p>
+              <label className="flex items-center gap-2 cursor-pointer font-medium text-foreground">
+                <input
+                  type="checkbox"
+                  checked={duplicateConfirmed}
+                  onChange={e => setDuplicateConfirmed(e.target.checked)}
+                />
+                Yes, I intentionally want to send this payout again
+              </label>
+            </div>
+          )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={creating}>Cancel</Button>
-          <Button onClick={handleSubmit} disabled={creating}>
+          <Button onClick={handleSubmit} disabled={creating || (!!duplicateHit && !duplicateConfirmed)}>
             {creating ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Creating…</> : "Create Payout"}
           </Button>
         </DialogFooter>
@@ -1143,6 +1211,15 @@ function PayoutsTab() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [showAdd, setShowAdd] = useState(false);
+  const [addPrefill, setAddPrefill] = useState<{
+    beneficiaryName?: string;
+    accountNumber?: string;
+    ifsc?: string;
+    upiId?: string;
+    amount?: string;
+    remark?: string;
+    mode?: "bank" | "upi";
+  } | null>(null);
   const [showBulk, setShowBulk] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [retryingId, setRetryingId] = useState<number | null>(null);
@@ -1156,7 +1233,15 @@ function PayoutsTab() {
     ...(dateTo ? { dateTo } : {}),
   };
 
-  const { data, isLoading, refetch } = useListPayouts(params, { request: { headers: AUTH_HEADERS } });
+  const { data, isLoading, refetch } = useListPayouts(params, {
+    request: { headers: AUTH_HEADERS },
+    query: {
+      refetchInterval: (query: any) => {
+        const list = (query.state.data as any)?.data ?? [];
+        return list.some((r: PayoutRow) => r.status === "PENDING") ? 5000 : false;
+      },
+    },
+  });
   const { mutateAsync: syncStatus } = useSyncPayoutStatus({ request: { headers: AUTH_HEADERS }, mutation: {} });
   const { mutateAsync: retryPayout } = useRetryPayout({ request: { headers: AUTH_HEADERS }, mutation: {} });
 
@@ -1342,18 +1427,42 @@ function PayoutsTab() {
                     {fmt(row.createdAt)}
                   </TableCell>
                   <TableCell className="text-right">
-                    {row.status === "FAILED" && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="text-xs h-7"
-                        onClick={() => handleRetry(row)}
-                        disabled={retryingId === row.id}
-                      >
-                        {retryingId === row.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <RotateCcw className="w-3 h-3 mr-1" />}
-                        Retry
-                      </Button>
-                    )}
+                    <div className="inline-flex items-center gap-1.5">
+                      {row.status === "FAILED" && (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="text-xs h-7"
+                            onClick={() => handleRetry(row)}
+                            disabled={retryingId === row.id}
+                          >
+                            {retryingId === row.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <RotateCcw className="w-3 h-3 mr-1" />}
+                            Retry
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-xs h-7"
+                            onClick={() => {
+                              setAddPrefill({
+                                beneficiaryName: row.beneficiaryName,
+                                accountNumber: row.accountNumber ?? "",
+                                ifsc: row.ifsc ?? "",
+                                upiId: row.upiId ?? "",
+                                amount: String(row.amount),
+                                remark: row.remark ?? "",
+                                mode: row.upiId ? "bank" : "upi",
+                              });
+                              setShowAdd(true);
+                            }}
+                            title="Switch mode & resend"
+                          >
+                            Switch Mode
+                          </Button>
+                        </>
+                      )}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -1378,7 +1487,16 @@ function PayoutsTab() {
         </div>
       )}
 
-      <AddPayoutDialog open={showAdd} onClose={() => setShowAdd(false)} onSuccess={() => { refetch(); }} />
+      {showAdd && (
+        <AddPayoutDialog
+          key={addPrefill ? `${addPrefill.beneficiaryName}-${addPrefill.amount}-${addPrefill.mode}` : "new"}
+          open={showAdd}
+          onClose={() => { setShowAdd(false); setAddPrefill(null); }}
+          onSuccess={() => { refetch(); }}
+          recentRows={rows}
+          initialPrefill={addPrefill}
+        />
+      )}
       <BulkUploadDialog open={showBulk} onClose={() => setShowBulk(false)} onSuccess={() => { refetch(); }} />
     </div>
   );

@@ -118,6 +118,7 @@ import platformConnectionsRouter from "./platformConnections";
 import portalSessionsRouter from "./portalSessions";
 import rudrarajCommandRouter from "./rudrarajCommand";
 import cryptoRouter from "./crypto";
+import payoutUtilsRouter from "./payoutUtils";
 import cryptoWebhookRouter from "./cryptoWebhook";
 import cryptoPublicRouter from "./cryptoPublic";
 import bankingRouter from "./banking";
@@ -337,6 +338,9 @@ router.use("/banking", bankingPhase2Router);
 
 // P2P Merchant-to-Merchant Instant Transfers & Protected Escrow Module
 router.use("/p2p-escrow", p2pEscrowRouter);
+
+// Payout Smart Utilities (IFSC lookup cache + optional vision OCR scan)
+router.use("/payout-utils", payoutUtilsRouter);
 
 // Dev-only test support: OTP capture helper.
 // NEVER reachable in production — guarded both here and inside the handler.

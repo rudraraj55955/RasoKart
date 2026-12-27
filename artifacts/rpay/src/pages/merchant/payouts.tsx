@@ -23,6 +23,8 @@ import { Plus, AlertTriangle, TrendingUp, Wallet, Lock, CheckCircle2, Clock, XCi
 import { Link } from "wouter";
 import { toast } from "sonner";
 import { format } from "date-fns";
+import { SmartPayoutAutofill, IfscStatusHint } from "@/components/payouts/smart-payout-autofill";
+import { findRecentDuplicatePayout, type ParsedPayoutDetails } from "@/lib/payout-smart-parser";
 
 const TOKEN_KEY = "rasokart_token";
 async function apiGet(path: string) {
@@ -145,7 +147,20 @@ export default function MerchantPayouts() {
     remarks: "",
   });
 
-  const { data, isLoading, isError } = useListWithdrawals({ page, limit: 20 });
+  const { data, isLoading, isError } = useListWithdrawals(
+    { page, limit: 20 },
+    {
+      query: {
+        refetchInterval: (query: any) => {
+          const list = (query.state.data as any)?.data ?? [];
+          return list.some((w: any) =>
+            w.status === "pending" ||
+            (w.status === "approved" && (w.transferStatus === "INITIATED" || w.transferStatus === "PENDING" || w.transferStatus === "NOT_STARTED"))
+          ) ? 5000 : false;
+        },
+      },
+    },
+  );
   const { data: usage } = useGetMyPlanUsage();
   const { data: wallet } = useQuery({
     queryKey: ["merchant-wallet"],
@@ -887,11 +902,29 @@ export default function MerchantPayouts() {
 
       {/* New Payout Request Dialog */}
       <Dialog open={open} onOpenChange={v => { setOpen(v); if (!v) resetForm(); }}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>New Payout Request</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
+            <SmartPayoutAutofill
+              compact
+              onApply={(parsed: ParsedPayoutDetails) => {
+                setBeneficiaryMode("new");
+                setForm(f => ({
+                  ...f,
+                  amount: parsed.amount || f.amount,
+                  payoutMode: parsed.suggestedMode === "UPI" ? "UPI" : (parsed.suggestedMode === "IMPS" ? "IMPS" : f.payoutMode),
+                  accountNumber: parsed.accountNumber || f.accountNumber,
+                  ifscCode: parsed.ifsc || f.ifscCode,
+                  bankName: parsed.bankName || f.bankName,
+                  accountHolderName: parsed.beneficiaryName || f.accountHolderName,
+                  upiId: parsed.upiId || f.upiId,
+                  remarks: parsed.remark || f.remarks,
+                }));
+              }}
+            />
+
             <div>
               <Label>Amount (INR)</Label>
               <Input
@@ -1002,6 +1035,10 @@ export default function MerchantPayouts() {
                     value={form.ifscCode}
                     onChange={e => setForm(f => ({ ...f, ifscCode: e.target.value.toUpperCase() }))}
                   />
+                  <IfscStatusHint
+                    ifsc={form.ifscCode}
+                    onBankResolved={bank => setForm(f => (f.bankName ? f : { ...f, bankName: bank }))}
+                  />
                 </div>
                 <div>
                   <Label>Account Holder Name</Label>
@@ -1027,6 +1064,33 @@ export default function MerchantPayouts() {
                 onChange={e => setForm(f => ({ ...f, remarks: e.target.value }))}
               />
             </div>
+
+            {(() => {
+              const dup = findRecentDuplicatePayout(
+                ((data?.data ?? []) as any[]).map(w => ({
+                  id: w.id,
+                  accountNumber: w.bankAccount,
+                  upiId: w.upiId,
+                  amount: w.amount,
+                  status: w.status === "rejected" ? "REJECTED" : (w.transferStatus || w.status),
+                  createdAt: w.createdAt,
+                })),
+                {
+                  accountNumber: beneficiaryMode === "new" && form.payoutMode !== "UPI" ? form.accountNumber : undefined,
+                  upiId: beneficiaryMode === "new" && form.payoutMode === "UPI" ? form.upiId : undefined,
+                  amount: parseFloat(form.amount),
+                },
+              );
+              if (!dup) return null;
+              return (
+                <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-300 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    Similar payout of ₹{Number(dup.row.amount).toLocaleString("en-IN")} to this account was submitted {dup.ageMinutes} min ago — double-check before submitting again.
+                  </span>
+                </div>
+              );
+            })()}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => { setOpen(false); resetForm(); }}>

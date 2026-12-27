@@ -114,6 +114,10 @@ export default function PayoutMerchantPayouts() {
       const queryLimit = urlFilters.status ? 200 : 25;
       return apiFetch<any>(`/api/payout-merchant/payouts?page=${queryPage}&limit=${queryLimit}`);
     },
+    refetchInterval: (query) => {
+      const list = (query.state.data as any)?.payouts ?? [];
+      return list.some((p: any) => p.displayStatus === "Processing") ? 5000 : false;
+    },
   });
 
   const { data: bens } = useQuery({

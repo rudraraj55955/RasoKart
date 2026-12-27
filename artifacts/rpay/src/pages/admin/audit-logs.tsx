@@ -3661,7 +3661,78 @@ function CompliancePanel() {
           </div>
         </CardHeader>
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
+          {/* Mobile zero-horizontal-scroll cards (< md) */}
+          <div className="md:hidden divide-y divide-border/50">
+            {isLoading ? (
+              <div className="p-3 space-y-3">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className="rounded-lg border border-border/50 p-3 space-y-2">
+                    <div className="h-4 w-2/3 bg-muted/50 rounded animate-pulse" />
+                    <div className="h-3 w-1/2 bg-muted/50 rounded animate-pulse" />
+                  </div>
+                ))}
+              </div>
+            ) : !rows.length || !filteredRows.length ? (
+              <div className="text-center py-12 px-4 text-muted-foreground">
+                <ClipboardCheck className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                <p className="text-sm">{!rows.length ? "No merchants match this filter" : "No merchants match your search"}</p>
+              </div>
+            ) : filteredRows.map((row: any) => {
+              const isNever = row.status === "never";
+              const isChecked = selected.has(row.merchantId);
+              return (
+                <div
+                  key={row.merchantId}
+                  className={`p-4 pr-5 space-y-2 ${isChecked ? "bg-amber-500/5" : row.isInactive ? "bg-rose-500/5" : ""}`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    {isNever && (
+                      <Checkbox
+                        checked={isChecked}
+                        onCheckedChange={() => toggleRow(row.merchantId)}
+                        aria-label={`Select ${row.businessName}`}
+                        className="mt-0.5 shrink-0 border-border/60"
+                      />
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold truncate">{row.businessName}</p>
+                          <p className="text-xs text-muted-foreground truncate">{row.email}</p>
+                        </div>
+                        {row.status === "exported" ? (
+                          <span className="shrink-0 inline-flex items-center gap-1 rounded-md border border-teal-500/20 bg-teal-500/10 px-2 py-0.5 text-[11px] font-medium text-teal-400">
+                            <CheckCircle2 className="w-3 h-3" />Reviewed
+                          </span>
+                        ) : (
+                          <span className="shrink-0 inline-flex items-center gap-1 rounded-md border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-400">
+                            <AlertTriangle className="w-3 h-3" />Never reviewed
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 mt-2 text-xs text-muted-foreground">
+                        <span className="font-mono">ID #{row.merchantId}</span>
+                        {row.isInactive && (
+                          <Link
+                            href={`/admin/merchants?open=${row.merchantId}`}
+                            className="inline-flex items-center gap-1 rounded-md border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 text-[11px] font-medium text-rose-400"
+                          >
+                            <Clock className="w-2.5 h-2.5" />
+                            Dormant 90d+
+                          </Link>
+                        )}
+                        <span>
+                          Login: {row.lastLoginAt ? formatDistanceToNow(new Date(row.lastLoginAt), { addSuffix: true }) : "Never"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>

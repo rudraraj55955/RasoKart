@@ -83,12 +83,25 @@ export default function AdminPayouts() {
   const [detailId, setDetailId] = useState<number | null>(null);
   const [slipPayoutId, setSlipPayoutId] = useState<number | null>(null);
 
-  const { data, isLoading, isError } = useListWithdrawals({
-    status: status as any,
-    ...(transferStatus !== "all" ? { transferStatus } : {}),
-    page,
-    limit: 20,
-  } as any);
+  const { data, isLoading, isError } = useListWithdrawals(
+    {
+      status: status as any,
+      ...(transferStatus !== "all" ? { transferStatus } : {}),
+      page,
+      limit: 20,
+    } as any,
+    {
+      query: {
+        refetchInterval: (query: any) => {
+          const list = (query.state.data as any)?.data ?? [];
+          return list.some((w: any) =>
+            w.status === "pending" ||
+            (w.status === "approved" && (w.transferStatus === "INITIATED" || w.transferStatus === "PENDING" || w.transferStatus === "NOT_STARTED"))
+          ) ? 5000 : false;
+        },
+      },
+    },
+  );
   const approveMutation = useApproveWithdrawal();
   const rejectMutation = useRejectWithdrawal();
   const refreshMutation = useRefreshWithdrawalStatus();
