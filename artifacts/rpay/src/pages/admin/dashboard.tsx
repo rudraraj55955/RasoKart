@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useGetDashboardStats, useGetDashboardChart, useGetDashboardMerchantVolumes, useGetDashboardNotifications, useGetDashboardRisk, useGetDashboardReconSummary, useGetDashboardProviderVolumes, useGetGithubSyncStatus, useGetGithubSyncHistory, useGetDashboardWebhookHealth, useGetEkqrWebhookStats, useGetMerchantsEmailOptOutStats } from "@workspace/api-client-react";
 import { StatCard } from "@/components/ui/stat-card";
 import { ADMIN_KPI_ROUTES } from "@/lib/kpi-routes";
+import { truncateChartLabel } from "@/lib/admin-ui-format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ArrowDownLeft, ArrowUpRight, Activity, Clock, Store, AlertTriangle, Bell, TrendingDown, ShieldAlert, ChevronRight, CheckCircle2, XCircle, GitCompareArrows, Zap, Github, Webhook, Radio, MailX, FlaskConical, CreditCard } from "lucide-react";
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, BarChart, Bar, Legend } from "recharts";
@@ -658,12 +659,12 @@ export default function AdminDashboard() {
           <CardHeader>
             <CardTitle className="text-base">Top Merchant Volumes</CardTitle>
           </CardHeader>
-          <CardContent className="h-[280px]">
+          <CardContent className="h-[300px]">
             {mvLoading ? (
               <div className="w-full h-full animate-pulse bg-muted/20 rounded-md" />
             ) : merchantVolumes && merchantVolumes.data.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={merchantVolumes.data.slice(0, 6)} margin={{ top: 5, right: 5, left: 0, bottom: 45 }}>
+                <BarChart data={merchantVolumes.data.slice(0, 6)} margin={{ top: 4, right: 8, left: 0, bottom: 20 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
                   <XAxis
                     dataKey="merchantName"
@@ -671,15 +672,26 @@ export default function AdminDashboard() {
                     fontSize={10}
                     tickLine={false}
                     axisLine={false}
-                    dy={8}
-                    angle={-20}
+                    height={58}
+                    dy={6}
+                    angle={-25}
                     textAnchor="end"
                     interval={0}
+                    tickFormatter={(value) => truncateChartLabel(String(value ?? ""), 14)}
                     tick={{ fill: "hsl(var(--muted-foreground))" }}
                   />
                   <YAxis tickFormatter={(v) => `₹${v >= 1000 ? `${(v/1000).toFixed(0)}k` : v}`} stroke="hsl(var(--muted-foreground))" fontSize={10} tickLine={false} axisLine={false} />
-                  <Tooltip contentStyle={{ backgroundColor: "hsl(var(--card))", borderColor: "hsl(var(--border))" }} formatter={(v: any) => [`₹${Number(v).toLocaleString()}`, ""]} />
-                  <Legend formatter={(v) => <span className="text-xs text-muted-foreground capitalize">{v}</span>} />
+                  <Tooltip
+                    contentStyle={{ backgroundColor: "hsl(var(--card))", borderColor: "hsl(var(--border))" }}
+                    labelFormatter={(label) => String(label ?? "")}
+                    formatter={(v: any) => [`₹${Number(v).toLocaleString()}`, ""]}
+                  />
+                  <Legend
+                    verticalAlign="top"
+                    align="right"
+                    height={28}
+                    formatter={(v) => <span className="text-xs text-muted-foreground capitalize">{v}</span>}
+                  />
                   <Bar dataKey="totalDeposits" name="Deposits" fill="hsl(var(--chart-1))" radius={[3, 3, 0, 0]} />
                   <Bar dataKey="totalWithdrawals" name="Payouts" fill="hsl(var(--chart-5))" radius={[3, 3, 0, 0]} />
                 </BarChart>
