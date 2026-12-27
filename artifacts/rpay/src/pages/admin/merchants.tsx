@@ -57,6 +57,7 @@ import { format, formatDistanceToNow, differenceInSeconds } from "date-fns";
 import { getApiErrorMessage } from "@/lib/utils";
 import { formatMerchantAppliedDate } from "@/lib/admin-ui-format";
 import { SECRET_WARN_DAYS, SECRET_ROTATION_OVERDUE_DAYS } from "@/lib/webhook-constants";
+import { CleanInactiveMerchantsDialog } from "@/components/admin/clean-inactive-merchants-dialog";
 
 function MerchantWebhookAttemptTimeline({ logId, totalAttempts, status, nextRetryAt }: {
   logId: number;
@@ -388,6 +389,7 @@ export default function AdminMerchants() {
   const [rejectId, setRejectId] = useState<number | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [removeDemoTarget, setRemoveDemoTarget] = useState<{ id: number; businessName: string; email: string } | null>(null);
+  const [cleanupDialogOpen, setCleanupDialogOpen] = useState(false);
   const [brandingMerchant, setBrandingMerchant] = useState<{ id: number; name: string; logoUrl: string | null; brandColor: string | null } | null>(null);
   const [brandingLogoUrl, setBrandingLogoUrl] = useState("");
   const [brandingColor, setBrandingColor] = useState("");
@@ -1375,8 +1377,21 @@ export default function AdminMerchants() {
             {grandTotal > 0 ? `${grandTotal.toLocaleString()} total merchants` : "\u00a0"}
           </p>
         </div>
-        <div className="hidden sm:block shrink-0">
-          <ExportCsvButton onExport={exportCsv} />
+        <div className="flex items-center gap-2 shrink-0">
+          {isSuperAdmin && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="border-amber-500/40 text-amber-300 hover:bg-amber-500/10 gap-1.5"
+              onClick={() => setCleanupDialogOpen(true)}
+            >
+              <ShieldOff className="w-3.5 h-3.5" />
+              Clean Dummy
+            </Button>
+          )}
+          <div className="hidden sm:block">
+            <ExportCsvButton onExport={exportCsv} />
+          </div>
         </div>
       </div>
 
@@ -4378,6 +4393,15 @@ export default function AdminMerchants() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <CleanInactiveMerchantsDialog
+        open={cleanupDialogOpen}
+        onOpenChange={setCleanupDialogOpen}
+        defaultKeepIds={[4]}
+        onSuccess={() => {
+          qc.invalidateQueries({ queryKey: getListMerchantsQueryKey() });
+          qc.invalidateQueries({ queryKey: ["getSecurityComplianceSummary"] });
+        }}
+      />
     </div>
   );
 }

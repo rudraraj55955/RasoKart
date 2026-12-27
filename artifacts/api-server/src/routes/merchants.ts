@@ -1,9 +1,9 @@
 import { Router } from "express";
-import { db, merchantsTable, usersTable, merchantPlansTable, plansTable, planHistoryTable, auditLogsTable, invoicesTable, apiKeysTable, credentialEventsTable, webhooksTable, webhookFailureAlertLogsTable, merchantKycTable, merchantKycVerificationsTable, merchantConnectionsTable, callbackLogsTable, transactionsTable, demoAccountRemovalsTable } from "@workspace/db";
+import { db, merchantsTable, merchantWalletsTable, usersTable, merchantPlansTable, plansTable, planHistoryTable, auditLogsTable, invoicesTable, apiKeysTable, credentialEventsTable, webhooksTable, webhookFailureAlertLogsTable, merchantKycTable, merchantKycVerificationsTable, merchantConnectionsTable, callbackLogsTable, transactionsTable, demoAccountRemovalsTable } from "@workspace/db";
 import { eq, ilike, and, or, count, sql, desc, lt, lte, gte, isNotNull, inArray, notInArray } from "drizzle-orm";
 import { maskIp } from "../helpers/apiKeyEmail";
 import { loadWebhookRetryConfig } from "../helpers/callbackRetry";
-import { requireAuth, requireAdmin, requirePermission } from "../middlewares/auth";
+import { requireAuth, requireAdmin, requireSuperAdmin, requirePermission } from "../middlewares/auth";
 import { canChangeMerchantTimezone } from "../helpers/payinDailyLimit";
 import { PERMISSIONS } from "../permissions";
 import { getMerchantPlanUsage } from "../helpers/planLimits";
@@ -1101,6 +1101,158 @@ router.post("/:id/unsuspend", requireAdmin, requirePermission(PERMISSIONS.ADMIN_
     totalWithdrawals: Number(merchant.totalWithdrawals),
     balance: Number(merchant.balance),
   });
+});
+
+// POST /api/merchants/bulk-cleanup-inactive
+// Super Admin only: safely archives/suspends zero-balance dummy, dormant, and
+// test merchants outside `keepMerchantIds`, and records documented demo accounts
+// in `demo_account_removals` so they are never recreated on restart.
+// Preserves financial/audit FK integrity (never hard-deletes ledger rows) and
+// automatically skips non-demo accounts that hold any positive balance.
+router.post("/bulk-cleanup-inactive", requireAdmin, requireSuperAdmin, async (req, res, next) => {
+  try {
+    const admin = (req as any).user;
+    const body = (req.body ?? {}) as {
+      keepMerchantIds?: unknown;
+      dryRun?: boolean;
+      confirm?: string;
+    };
+
+    const keepIds = Array.isArray(body.keepMerchantIds)
+      ? Array.from(
+          new Set(
+            body.keepMerchantIds
+              .map((v) => Number(v))
+              .filter((n) => Number.isInteger(n) && n > 0),
+          ),
+        )
+      : [];
+
+    if (keepIds.length === 0) {
+      res.status(400).json({ error: "Provide at least one active merchant ID in keepMerchantIds to preserve." });
+      return;
+    }
+
+    const dryRun = body.dryRun !== false;
+    if (!dryRun && body.confirm !== "CLEAN_INACTIVE_MERCHANTS") {
+      res.status(400).json({ error: 'Confirmation required: send { dryRun: false, confirm: "CLEAN_INACTIVE_MERCHANTS" }.' });
+      return;
+    }
+
+    const allMerchants = await db.select().from(merchantsTable);
+    const keepSet = new Set(keepIds);
+    const wallets = await db.select().from(merchantWalletsTable);
+    const walletByMerchant = new Map(wallets.map((w) => [w.merchantId, w]));
+    const demoRemovalMap = await getDemoRemovalMap(allMerchants.map((m) => m.email));
+
+    const kept: Array<{ id: number; businessName: string; email: string; status: string }> = [];
+    const toArchive: Array<{ id: number; businessName: string; email: string; status: string; isDemo: boolean }> = [];
+    const alreadySuspended: Array<{ id: number; businessName: string; email: string }> = [];
+    const skippedWithBalance: Array<{ id: number; businessName: string; email: string; balance: number; availableBalance: number; holdBalance: number }> = [];
+
+    for (const m of allMerchants) {
+      if (keepSet.has(m.id)) {
+        kept.push({ id: m.id, businessName: m.businessName, email: m.email, status: m.status });
+        continue;
+      }
+
+      const isDemo = DEMO_MERCHANT_EMAILS.includes(m.email);
+      const needsDemoRemoval = isDemo && !demoRemovalMap.has(m.email);
+
+      if (m.status === "suspended" && !needsDemoRemoval) {
+        alreadySuspended.push({ id: m.id, businessName: m.businessName, email: m.email });
+        continue;
+      }
+
+      const w = walletByMerchant.get(m.id);
+      const legacyBalance = Number(m.balance ?? 0);
+      const availBal = Number(w?.availableBalance ?? 0);
+      const holdBal = Number(w?.holdBalance ?? 0);
+
+      if (!isDemo && (legacyBalance > 0 || availBal > 0 || holdBal > 0)) {
+        skippedWithBalance.push({
+          id: m.id,
+          businessName: m.businessName,
+          email: m.email,
+          balance: legacyBalance,
+          availableBalance: availBal,
+          holdBalance: holdBal,
+        });
+        continue;
+      }
+
+      toArchive.push({
+        id: m.id,
+        businessName: m.businessName,
+        email: m.email,
+        status: m.status,
+        isDemo,
+      });
+    }
+
+    if (dryRun) {
+      res.json({
+        dryRun: true,
+        kept,
+        toArchive,
+        alreadySuspendedCount: alreadySuspended.length,
+        skippedWithBalance,
+      });
+      return;
+    }
+
+    const archiveIds = toArchive.map((m) => m.id);
+    const archiveEmails = toArchive.map((m) => m.email);
+    const demoToRecord = toArchive.filter((m) => m.isDemo && !demoRemovalMap.has(m.email));
+
+    for (const dm of demoToRecord) {
+      await db
+        .insert(demoAccountRemovalsTable)
+        .values({
+          email: dm.email,
+          removedByAdminId: admin.id,
+          removedByEmail: admin.email,
+        })
+        .onConflictDoNothing();
+    }
+
+    if (archiveEmails.length > 0) {
+      await db.update(usersTable).set({ isActive: false }).where(inArray(usersTable.email, archiveEmails));
+    }
+    if (archiveIds.length > 0) {
+      await db
+        .update(merchantsTable)
+        .set({ status: "suspended" })
+        .where(inArray(merchantsTable.id, archiveIds));
+    }
+
+    await db.insert(auditLogsTable).values({
+      adminId: admin.id,
+      adminEmail: admin.email,
+      action: "bulk_cleanup_inactive_merchants",
+      targetType: "merchant",
+      targetId: null,
+      details: JSON.stringify({
+        keepMerchantIds: keepIds,
+        archivedCount: archiveIds.length,
+        archivedIds: archiveIds,
+        demoRemovedEmails: demoToRecord.map((d) => d.email),
+        skippedWithBalanceIds: skippedWithBalance.map((s) => s.id),
+      }),
+      ipAddress: req.ip ?? null,
+    });
+
+    res.json({
+      dryRun: false,
+      kept,
+      archivedCount: archiveIds.length,
+      archived: toArchive,
+      demoRemovedCount: demoToRecord.length,
+      skippedWithBalance,
+    });
+  } catch (err) {
+    next(err);
+  }
 });
 
 // POST /api/merchants/:id/remove-demo-account

@@ -32,7 +32,8 @@ interface SecurityComplianceRow {
 router.get("/security-compliance", async (req, res) => {
   if (!ensureAdmin(req, res)) return;
 
-  const { status } = req.query as Record<string, string>;
+  const { status, includeInactiveAccounts } = req.query as Record<string, string>;
+  const includeArchived = includeInactiveAccounts === "true";
 
   const scResult = await db.execute(sql`
     SELECT
@@ -58,6 +59,7 @@ router.get("/security-compliance", async (req, res) => {
           AND (n.metadata->>'merchantId')::int = m.id
       ) AS last_dormant_alert_at
     FROM merchants m
+    ${includeArchived ? sql`` : sql`WHERE m.status NOT IN ('suspended', 'rejected')`}
     ORDER BY m.business_name
   `);
   const rows = scResult.rows as unknown as SecurityComplianceRow[];

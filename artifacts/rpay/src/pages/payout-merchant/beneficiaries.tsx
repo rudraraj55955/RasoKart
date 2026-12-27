@@ -12,6 +12,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Users, Plus, CheckCircle2, XCircle, Clock, Building2 } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
+import { SmartPayoutAutofill, IfscStatusHint } from "@/components/payouts/smart-payout-autofill";
+import type { ParsedPayoutDetails } from "@/lib/payout-smart-parser";
 
 async function apiFetch<T>(url: string, opts?: RequestInit): Promise<T> {
   const token = getToken();
@@ -124,9 +126,23 @@ export default function PayoutMerchantBeneficiaries() {
       </Card>
 
       <Dialog open={showAdd} onOpenChange={setShowAdd}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>Add Beneficiary</DialogTitle></DialogHeader>
           <div className="space-y-4 py-2">
+            <SmartPayoutAutofill
+              compact
+              onApply={(parsed: ParsedPayoutDetails) => {
+                setForm(f => ({
+                  ...f,
+                  payoutMode: parsed.suggestedMode === "UPI" ? "UPI" : (parsed.suggestedMode === "IMPS" ? "IMPS" : f.payoutMode),
+                  accountHolder: parsed.beneficiaryName || f.accountHolder,
+                  bankAccount: parsed.accountNumber || f.bankAccount,
+                  ifscCode: parsed.ifsc || f.ifscCode,
+                  bankName: parsed.bankName || f.bankName,
+                  upiId: parsed.upiId || f.upiId,
+                }));
+              }}
+            />
             <div>
               <Label className="text-xs text-muted-foreground mb-1.5">Payout Mode</Label>
               <Select value={form.payoutMode} onValueChange={v => setForm(f => ({ ...f, payoutMode: v }))}>
@@ -156,7 +172,11 @@ export default function PayoutMerchantBeneficiaries() {
                 </div>
                 <div>
                   <Label className="text-xs text-muted-foreground mb-1.5">IFSC Code</Label>
-                  <Input placeholder="e.g. HDFC0001234" value={form.ifscCode} onChange={e => setForm(f => ({ ...f, ifscCode: e.target.value.toUpperCase() }))} />
+                  <Input className="font-mono uppercase" placeholder="e.g. HDFC0001234" value={form.ifscCode} onChange={e => setForm(f => ({ ...f, ifscCode: e.target.value.toUpperCase() }))} />
+                  <IfscStatusHint
+                    ifsc={form.ifscCode}
+                    onBankResolved={bank => setForm(f => (f.bankName ? f : { ...f, bankName: bank }))}
+                  />
                 </div>
                 <div>
                   <Label className="text-xs text-muted-foreground mb-1.5">Bank Name (optional)</Label>
