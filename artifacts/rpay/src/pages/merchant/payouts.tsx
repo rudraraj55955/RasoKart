@@ -151,6 +151,7 @@ export default function MerchantPayouts() {
     { page, limit: 20 },
     {
       query: {
+        queryKey: getListWithdrawalsQueryKey({ page, limit: 20 }),
         refetchInterval: (query: any) => {
           const list = (query.state.data as any)?.data ?? [];
           return list.some((w: any) =>

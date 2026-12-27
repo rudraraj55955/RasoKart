@@ -83,15 +83,17 @@ export default function AdminPayouts() {
   const [detailId, setDetailId] = useState<number | null>(null);
   const [slipPayoutId, setSlipPayoutId] = useState<number | null>(null);
 
+  const listParams = {
+    status: status as any,
+    ...(transferStatus !== "all" ? { transferStatus } : {}),
+    page,
+    limit: 20,
+  } as any;
   const { data, isLoading, isError } = useListWithdrawals(
-    {
-      status: status as any,
-      ...(transferStatus !== "all" ? { transferStatus } : {}),
-      page,
-      limit: 20,
-    } as any,
+    listParams,
     {
       query: {
+        queryKey: getListWithdrawalsQueryKey(listParams),
         refetchInterval: (query: any) => {
           const list = (query.state.data as any)?.data ?? [];
           return list.some((w: any) =>

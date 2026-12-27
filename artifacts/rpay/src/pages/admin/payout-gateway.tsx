@@ -1236,6 +1236,7 @@ function PayoutsTab() {
   const { data, isLoading, refetch } = useListPayouts(params, {
     request: { headers: AUTH_HEADERS },
     query: {
+      queryKey: getListPayoutsQueryKey(params),
       refetchInterval: (query: any) => {
         const list = (query.state.data as any)?.data ?? [];
         return list.some((r: PayoutRow) => r.status === "PENDING") ? 5000 : false;
