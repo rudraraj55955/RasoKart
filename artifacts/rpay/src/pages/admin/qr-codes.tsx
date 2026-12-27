@@ -142,11 +142,12 @@ function PaymentActivity({ qrId }: { qrId: number }) {
   );
 }
 
-function AdminInlineQrRow({ qr }: { qr: AdminQrRow }) {
+function AdminQrDetailsBody({ qr, compact = false }: { qr: AdminQrRow; compact?: boolean }) {
   const [copied, setCopied] = useState(false);
   const [syncResult, setSyncResult] = useState<{ qrStatus: string; parsed: Record<string, unknown> } | null>(null);
   const qc = useQueryClient();
   const syncMutation = useSyncEkqrQrStatus();
+  const qrDomId = compact ? `admin-qr-mobile-${qr.id}` : `admin-qr-inline-${qr.id}`;
 
   const handleSync = useCallback(() => {
     setSyncResult(null);
@@ -163,7 +164,7 @@ function AdminInlineQrRow({ qr }: { qr: AdminQrRow }) {
   }, [qr.id, syncMutation, qc]);
 
   const handleDownload = useCallback(() => {
-    const canvas = document.querySelector(`#admin-qr-inline-${qr.id} canvas`) as HTMLCanvasElement | null;
+    const canvas = document.querySelector(`#${qrDomId} canvas`) as HTMLCanvasElement | null;
     if (!canvas) return;
     const url = canvas.toDataURL("image/png");
     const a = document.createElement("a");
@@ -171,7 +172,7 @@ function AdminInlineQrRow({ qr }: { qr: AdminQrRow }) {
     a.download = `qr-${qr.id}-${qr.orderId ?? qr.merchantReference ?? "code"}.png`;
     a.click();
     toast.success("QR code downloaded");
-  }, [qr]);
+  }, [qr, qrDomId]);
 
   const handleCopyLink = useCallback(() => {
     navigator.clipboard.writeText(qr.payload).then(() => {
@@ -195,139 +196,145 @@ function AdminInlineQrRow({ qr }: { qr: AdminQrRow }) {
   const isExpired = qr.expiresAt ? new Date(qr.expiresAt) < new Date() : false;
 
   return (
-    <TableRow className="bg-muted/30 border-t-0">
-      <TableCell colSpan={11} className="py-4 px-6">
-        <div className="flex gap-6 items-start">
-          <div className="flex gap-4 items-start shrink-0">
-            <div className="flex flex-col items-center gap-1.5">
-              <div id={`admin-qr-inline-${qr.id}`} className="bg-white p-3 rounded-xl">
-                <QRCodeCanvas value={qr.payload} size={120} level="H" includeMargin />
-              </div>
-              <span className="text-xs text-muted-foreground">UPI QR</span>
-            </div>
-            {qr.ekqrPaymentUrl && (
-              <div className="flex flex-col items-center gap-1.5">
-                <div className="bg-white p-3 rounded-xl border-2 border-teal-500/40">
-                  <QRCodeCanvas value={qr.ekqrPaymentUrl} size={120} level="H" includeMargin />
-                </div>
-                <span className="text-xs text-teal-400 font-medium">Payment Collection Link</span>
-              </div>
-            )}
+    <div className="flex flex-col sm:flex-row gap-4 sm:gap-6 items-start">
+      <div className="flex gap-3 sm:gap-4 items-start shrink-0 flex-wrap">
+        <div className="flex flex-col items-center gap-1.5">
+          <div id={qrDomId} className="bg-white p-2.5 sm:p-3 rounded-xl">
+            <QRCodeCanvas value={qr.payload} size={compact ? 104 : 120} level="H" includeMargin />
           </div>
-          <div className="flex-1 min-w-0">
-            {/* Merchant context — prominently shown for admin */}
-            <div className="flex items-center gap-2 mb-3 pb-3 border-b border-border/50">
-              <Building2 className="w-4 h-4 text-muted-foreground shrink-0" />
-              <div>
-                <span className="text-xs text-muted-foreground">Merchant · </span>
-                <Link
-                  href={`/admin/merchants?open=${qr.merchantId}`}
-                  className="text-sm font-semibold hover:text-primary hover:underline underline-offset-2 transition-colors"
-                >
-                  {qr.merchantName ?? "Unknown"}
-                </Link>
-                <span className="text-xs text-muted-foreground ml-2">ID #{qr.merchantId}</span>
-              </div>
+          <span className="text-xs text-muted-foreground">UPI QR</span>
+        </div>
+        {qr.ekqrPaymentUrl && (
+          <div className="flex flex-col items-center gap-1.5">
+            <div className="bg-white p-2.5 sm:p-3 rounded-xl border-2 border-teal-500/40">
+              <QRCodeCanvas value={qr.ekqrPaymentUrl} size={compact ? 104 : 120} level="H" includeMargin />
             </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 text-sm mb-3">
-              <div>
-                <span className="text-xs text-muted-foreground block">QR ID</span>
-                <span className="font-mono text-xs">#{qr.id}</span>
-              </div>
-              <div>
-                <span className="text-xs text-muted-foreground block">Status</span>
-                {statusBadge(qr.status)}
-              </div>
-              <div>
-                <span className="text-xs text-muted-foreground block">Scans</span>
-                <span className="font-semibold">{qr.scanCount}</span>
-              </div>
-              {qr.amount && (
-                <div>
-                  <span className="text-xs text-muted-foreground block">Amount</span>
-                  <span className="font-semibold">₹{parseFloat(qr.amount).toLocaleString("en-IN")}</span>
-                </div>
-              )}
-              {qr.orderId && (
-                <div>
-                  <span className="text-xs text-muted-foreground block">Order ID</span>
-                  <span className="font-mono text-xs">{qr.orderId}</span>
-                </div>
-              )}
-              {qr.merchantReference && (
-                <div>
-                  <span className="text-xs text-muted-foreground block">Reference</span>
-                  <span className="font-mono text-xs">{qr.merchantReference}</span>
-                </div>
-              )}
-              {qr.callbackUrl && (
-                <div className="col-span-2">
-                  <span className="text-xs text-muted-foreground block">Callback URL</span>
-                  <span className="font-mono text-xs truncate block">{qr.callbackUrl}</span>
-                </div>
-              )}
-              {qr.expiresAt && (
-                <div>
-                  <span className="text-xs text-muted-foreground block">Expires</span>
-                  <span className={`text-xs ${isExpired ? "text-rose-400" : "text-amber-400"}`}>
-                    {isExpired ? "Expired" : formatDistanceToNow(new Date(qr.expiresAt), { addSuffix: true })}
-                  </span>
-                </div>
-              )}
-              <div>
-                <span className="text-xs text-muted-foreground block">Created</span>
-                <span className="text-xs">{format(new Date(qr.createdAt), "MMM d, yyyy HH:mm")}</span>
-              </div>
-            </div>
-
-            <div className="flex gap-2 flex-wrap">
-              <Button size="sm" variant="outline" onClick={handleDownload} disabled={qr.status === "expired"} className="h-7 text-xs px-3">
-                <Download className="w-3.5 h-3.5 mr-1.5" />Download PNG
-              </Button>
-              <Button size="sm" variant="outline" onClick={handleCopyLink} className="h-7 text-xs px-3">
-                <Link2 className="w-3.5 h-3.5 mr-1.5" />{copied ? "Copied!" : "Copy Link"}
-              </Button>
-              {qr.ekqrPaymentUrl && (
-                <Button size="sm" variant="outline" onClick={handleCopyEkqrLink} className="h-7 text-xs px-3 border-teal-500/40 text-teal-400 hover:bg-teal-500/10 hover:text-teal-300">
-                  <Link2 className="w-3.5 h-3.5 mr-1.5" />{copiedEkqr ? "Copied!" : "Copy Payment Link"}
-                </Button>
-              )}
-              {qr.ekqrOrderId && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={handleSync}
-                  disabled={syncMutation.isPending}
-                  className="h-7 text-xs px-3 border-yellow-500/30 text-yellow-400 hover:bg-yellow-500/10"
-                  title={`Sync payment status for order ${qr.ekqrOrderId}`}
-                >
-                  <RotateCcw className={`w-3.5 h-3.5 mr-1.5 ${syncMutation.isPending ? "animate-spin" : ""}`} />
-                  {syncMutation.isPending ? "Syncing…" : "Sync Status"}
-                </Button>
-              )}
-            </div>
-            {syncResult && (
-              <div className="mt-2 rounded-md border border-teal-500/25 bg-teal-500/8 px-3 py-2.5 space-y-1">
-                <p className="text-xs font-semibold text-teal-400 uppercase tracking-wide">Payment Sync Result</p>
-                <p className="text-xs text-muted-foreground">
-                  Status: <span className="font-mono text-foreground">{syncResult.qrStatus}</span>
-                </p>
-                <pre className="text-xs text-muted-foreground overflow-x-auto whitespace-pre-wrap max-h-32">
-                  {JSON.stringify(syncResult.parsed, null, 2)}
-                </pre>
-              </div>
-            )}
-
-            {qr.ekqrOrderId && !syncResult && (
-              <p className="text-xs text-muted-foreground mt-1">
-                Payment Order Ref: <span className="font-mono text-teal-400">{qr.ekqrOrderId}</span>
-              </p>
-            )}
-
-            <PaymentActivity qrId={qr.id} />
+            <span className="text-xs text-teal-400 font-medium">Payment Collection Link</span>
+          </div>
+        )}
+      </div>
+      <div className="flex-1 min-w-0 w-full">
+        {/* Merchant context — prominently shown for admin */}
+        <div className="flex items-center gap-2 mb-3 pb-3 border-b border-border/50">
+          <Building2 className="w-4 h-4 text-muted-foreground shrink-0" />
+          <div className="min-w-0">
+            <span className="text-xs text-muted-foreground">Merchant · </span>
+            <Link
+              href={`/admin/merchants?open=${qr.merchantId}`}
+              className="text-sm font-semibold hover:text-primary hover:underline underline-offset-2 transition-colors"
+            >
+              {qr.merchantName ?? "Unknown"}
+            </Link>
+            <span className="text-xs text-muted-foreground ml-2">ID #{qr.merchantId}</span>
           </div>
         </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 text-sm mb-3">
+          <div>
+            <span className="text-xs text-muted-foreground block">QR ID</span>
+            <span className="font-mono text-xs">#{qr.id}</span>
+          </div>
+          <div>
+            <span className="text-xs text-muted-foreground block">Status</span>
+            {statusBadge(qr.status)}
+          </div>
+          <div>
+            <span className="text-xs text-muted-foreground block">Scans</span>
+            <span className="font-semibold">{qr.scanCount}</span>
+          </div>
+          {qr.amount && (
+            <div>
+              <span className="text-xs text-muted-foreground block">Amount</span>
+              <span className="font-semibold">₹{parseFloat(qr.amount).toLocaleString("en-IN")}</span>
+            </div>
+          )}
+          {qr.orderId && (
+            <div className="min-w-0">
+              <span className="text-xs text-muted-foreground block">Order ID</span>
+              <span className="font-mono text-xs break-all">{qr.orderId}</span>
+            </div>
+          )}
+          {qr.merchantReference && (
+            <div className="min-w-0">
+              <span className="text-xs text-muted-foreground block">Reference</span>
+              <span className="font-mono text-xs break-all">{qr.merchantReference}</span>
+            </div>
+          )}
+          {qr.callbackUrl && (
+            <div className="col-span-2 min-w-0">
+              <span className="text-xs text-muted-foreground block">Callback URL</span>
+              <span className="font-mono text-xs truncate block">{qr.callbackUrl}</span>
+            </div>
+          )}
+          {qr.expiresAt && (
+            <div>
+              <span className="text-xs text-muted-foreground block">Expires</span>
+              <span className={`text-xs ${isExpired ? "text-rose-400" : "text-amber-400"}`}>
+                {isExpired ? "Expired" : formatDistanceToNow(new Date(qr.expiresAt), { addSuffix: true })}
+              </span>
+            </div>
+          )}
+          <div>
+            <span className="text-xs text-muted-foreground block">Created</span>
+            <span className="text-xs">{format(new Date(qr.createdAt), "MMM d, yyyy HH:mm")}</span>
+          </div>
+        </div>
+
+        <div className="flex gap-2 flex-wrap">
+          <Button size="sm" variant="outline" onClick={handleDownload} disabled={qr.status === "expired"} className="h-7 text-xs px-3">
+            <Download className="w-3.5 h-3.5 mr-1.5" />Download PNG
+          </Button>
+          <Button size="sm" variant="outline" onClick={handleCopyLink} className="h-7 text-xs px-3">
+            <Link2 className="w-3.5 h-3.5 mr-1.5" />{copied ? "Copied!" : "Copy Link"}
+          </Button>
+          {qr.ekqrPaymentUrl && (
+            <Button size="sm" variant="outline" onClick={handleCopyEkqrLink} className="h-7 text-xs px-3 border-teal-500/40 text-teal-400 hover:bg-teal-500/10 hover:text-teal-300">
+              <Link2 className="w-3.5 h-3.5 mr-1.5" />{copiedEkqr ? "Copied!" : "Copy Payment Link"}
+            </Button>
+          )}
+          {qr.ekqrOrderId && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handleSync}
+              disabled={syncMutation.isPending}
+              className="h-7 text-xs px-3 border-yellow-500/30 text-yellow-400 hover:bg-yellow-500/10"
+              title={`Sync payment status for order ${qr.ekqrOrderId}`}
+            >
+              <RotateCcw className={`w-3.5 h-3.5 mr-1.5 ${syncMutation.isPending ? "animate-spin" : ""}`} />
+              {syncMutation.isPending ? "Syncing…" : "Sync Status"}
+            </Button>
+          )}
+        </div>
+        {syncResult && (
+          <div className="mt-2 rounded-md border border-teal-500/25 bg-teal-500/8 px-3 py-2.5 space-y-1">
+            <p className="text-xs font-semibold text-teal-400 uppercase tracking-wide">Payment Sync Result</p>
+            <p className="text-xs text-muted-foreground">
+              Status: <span className="font-mono text-foreground">{syncResult.qrStatus}</span>
+            </p>
+            <pre className="text-xs text-muted-foreground overflow-x-auto whitespace-pre-wrap max-h-32">
+              {JSON.stringify(syncResult.parsed, null, 2)}
+            </pre>
+          </div>
+        )}
+
+        {qr.ekqrOrderId && !syncResult && (
+          <p className="text-xs text-muted-foreground mt-1 break-all">
+            Payment Order Ref: <span className="font-mono text-teal-400">{qr.ekqrOrderId}</span>
+          </p>
+        )}
+
+        <PaymentActivity qrId={qr.id} />
+      </div>
+    </div>
+  );
+}
+
+function AdminInlineQrRow({ qr }: { qr: AdminQrRow }) {
+  return (
+    <TableRow className="bg-muted/30 border-t-0">
+      <TableCell colSpan={11} className="py-4 px-6">
+        <AdminQrDetailsBody qr={qr} />
       </TableCell>
     </TableRow>
   );
@@ -618,7 +625,129 @@ export default function AdminQrCodes() {
           </div>
         </CardHeader>
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
+          {/* Mobile zero-horizontal-scroll cards (< md) */}
+          <div className="md:hidden divide-y divide-border/50">
+            {!isLoading && rowIds.length > 0 && (
+              <div className="flex items-center justify-between px-4 py-2.5 bg-muted/20 text-xs text-muted-foreground">
+                <label className="flex items-center gap-2 cursor-pointer select-none">
+                  <Checkbox
+                    checked={allSelected}
+                    data-state={someSelected && !allSelected ? "indeterminate" : undefined}
+                    onCheckedChange={toggleSelectAll}
+                    aria-label="Select all"
+                  />
+                  <span>Select all ({rowIds.length})</span>
+                </label>
+                <span>Tap a card to inspect QR</span>
+              </div>
+            )}
+            {isLoading ? (
+              <div className="p-3 space-y-3">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className="rounded-lg border border-border/50 p-3 space-y-2">
+                    <div className="h-4 w-2/3 bg-muted/50 rounded animate-pulse" />
+                    <div className="h-3 w-1/2 bg-muted/50 rounded animate-pulse" />
+                    <div className="h-3 w-3/4 bg-muted/50 rounded animate-pulse" />
+                  </div>
+                ))}
+              </div>
+            ) : !data?.data?.length ? (
+              <div className="text-center text-muted-foreground py-12 px-4">
+                <QrCode className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                <p className="text-sm">No QR codes found</p>
+              </div>
+            ) : (data.data as AdminQrRow[]).map(qr => {
+              const isExpiredTime = qr.expiresAt ? new Date(qr.expiresAt as string) < new Date() : false;
+              const isExpanded = expandedId === qr.id;
+              const isChecked = selectedIds.has(qr.id);
+              return (
+                <div
+                  key={qr.id}
+                  className={`p-4 pr-5 transition-colors ${isChecked ? "bg-primary/5" : ""}`}
+                >
+                  <div
+                    className="flex items-start gap-3 cursor-pointer"
+                    onClick={() => toggleExpand(qr.id)}
+                  >
+                    <div className="pt-0.5 shrink-0" onClick={e => toggleSelect(qr.id, e)}>
+                      <Checkbox
+                        checked={isChecked}
+                        onCheckedChange={() => {}}
+                        aria-label={`Select QR code ${qr.id}`}
+                      />
+                    </div>
+                    <div className="flex-1 min-w-0 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-mono text-xs text-muted-foreground">#{qr.id}</span>
+                            <span className="text-sm font-semibold truncate">{qr.merchantName ?? "—"}</span>
+                          </div>
+                          {qr.orderId && (
+                            <p className="font-mono text-xs text-muted-foreground truncate mt-0.5">
+                              Order: {qr.orderId}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {statusBadge(qr.status)}
+                          {qr.ekqrOrderId && (
+                            <Badge className="text-[11px] bg-teal-500/15 text-teal-400 border-teal-500/20 py-0 px-1.5">UPI</Badge>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+                        <div>
+                          <span className="text-muted-foreground">Amount: </span>
+                          <span className="font-mono font-medium">
+                            {qr.amount ? `₹${parseFloat(qr.amount).toLocaleString("en-IN")}` : "Open"}
+                          </span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-muted-foreground">Expires: </span>
+                          {qr.expiresAt ? (
+                            <span className={isExpiredTime ? "text-rose-400" : "text-amber-400"}>
+                              {format(new Date(qr.expiresAt as string), "MMM d, HH:mm")}
+                            </span>
+                          ) : <span className="text-muted-foreground">Never</span>}
+                        </div>
+                        <div className="col-span-2 flex items-center justify-between text-muted-foreground pt-0.5">
+                          <span>Created {format(new Date(qr.createdAt), "MMM d, yyyy HH:mm")}</span>
+                          <span className="inline-flex items-center gap-1 text-primary font-medium">
+                            {isExpanded ? (
+                              <>Hide QR <ChevronDown className="w-3.5 h-3.5" /></>
+                            ) : (
+                              <>Inspect <ChevronRight className="w-3.5 h-3.5" /></>
+                            )}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="shrink-0" onClick={e => e.stopPropagation()}>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8 text-rose-500 hover:text-rose-400"
+                        onClick={() => handleDelete(qr.id)}
+                        title="Delete"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                  {isExpanded && (
+                    <div className="mt-3 pt-3 border-t border-border/50">
+                      <AdminQrDetailsBody qr={qr} compact />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop table (>= md) */}
+          <div className="hidden md:block overflow-x-auto">
             <Table>
             <TableHeader>
               <TableRow>

@@ -55,6 +55,7 @@ import { CheckCircle, XCircle, Search, CreditCard, Calendar, History, ShieldOff,
 import { toast } from "sonner";
 import { format, formatDistanceToNow, differenceInSeconds } from "date-fns";
 import { getApiErrorMessage } from "@/lib/utils";
+import { formatMerchantAppliedDate } from "@/lib/admin-ui-format";
 import { SECRET_WARN_DAYS, SECRET_ROTATION_OVERDUE_DAYS } from "@/lib/webhook-constants";
 
 function MerchantWebhookAttemptTimeline({ logId, totalAttempts, status, nextRetryAt }: {
@@ -1863,6 +1864,29 @@ export default function AdminMerchants() {
                     <div><span className="text-muted-foreground">Plan: </span><span className="font-medium">{merchant.currentPlanName ?? <span className="italic text-muted-foreground">None</span>}</span></div>
                     <div className="text-right font-mono">₹{Number(merchant.balance).toLocaleString()}</div>
                   </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 pt-1.5 border-t border-border/40 text-xs text-muted-foreground">
+                    <span className="inline-flex items-center gap-1">
+                      <Calendar className="w-3 h-3 shrink-0" />
+                      <span>Applied: <span className="text-foreground/90">{formatMerchantAppliedDate(merchant.createdAt)}</span></span>
+                    </span>
+                    {merchant.phone && (
+                      <span className="inline-flex items-center gap-1 font-mono">
+                        <Smartphone className="w-3 h-3 shrink-0" />
+                        <span>{merchant.phone}</span>
+                      </span>
+                    )}
+                    {merchant.contactName && (
+                      <span className="truncate max-w-full">
+                        Contact: <span className="text-foreground/90">{merchant.contactName}</span>
+                      </span>
+                    )}
+                  </div>
+                  {merchant.status === "approved" && (merchant as any).forceApprovedAt && (
+                    <Badge variant="outline" className="text-[10px] py-0 px-1.5 text-amber-400 border-amber-500/30 bg-amber-500/10 gap-1 w-fit mt-1">
+                      <Zap className="w-2.5 h-2.5" />
+                      Super Admin Override
+                    </Badge>
+                  )}
                   {merchant.status === "rejected" && merchant.rejectionReason && (
                     <p className="text-xs text-rose-400 truncate">✕ {merchant.rejectionReason}</p>
                   )}
@@ -1947,8 +1971,9 @@ export default function AdminMerchants() {
                           <p className="font-mono font-medium">₹{Number(merchant.balance).toLocaleString()}</p>
                         </div>
                         <div>
-                          <p className="text-muted-foreground mb-0.5">Joined</p>
-                          <p>{format(new Date(merchant.createdAt), "MMM d, yyyy")}</p>
+                          <p className="text-muted-foreground mb-0.5">Applied</p>
+                          <p className="text-[11px]">{formatMerchantAppliedDate(merchant.createdAt)}</p>
+                          {merchant.phone && <p className="text-[11px] text-muted-foreground font-mono">{merchant.phone}</p>}
                         </div>
                       </div>
                       {merchant.status === "rejected" && merchant.rejectionReason && (
