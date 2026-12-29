@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ArrowDownLeft, Search, TrendingUp, Clock, CheckCircle, XCircle, Sparkles, X, Hash, CheckCircle2, Bookmark, BookmarkCheck, Trash2, Pencil, ChevronLeft, ChevronRight, RefreshCw, Download } from "lucide-react";
+import { ArrowDownLeft, Search, TrendingUp, Clock, CheckCircle, XCircle, Sparkles, X, Hash, CheckCircle2, Bookmark, BookmarkCheck, Trash2, Pencil, ChevronLeft, ChevronRight, RefreshCw, Download, Copy } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { format, subDays, startOfMonth, endOfMonth, subMonths, startOfWeek, endOfWeek, startOfDay, endOfDay } from "date-fns";
 import { toast } from "sonner";
@@ -211,37 +211,58 @@ function AdminPayinOrdersPanel() {
           ))
         ) : !rows.length ? (
           <div className="text-center text-muted-foreground py-10 text-sm">No UPI deposit orders found</div>
-        ) : rows.map(r => (
-          <Card key={r.id}>
-            <CardContent className="p-4 space-y-2">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-mono text-xs text-muted-foreground">{r.publicOrderId ?? `#${r.id}`}</p>
-                  <p className="font-semibold text-sm mt-0.5">{r.merchantName ?? `Merchant #${r.merchantId}`}</p>
+        ) : rows.map(r => {
+          const orderLabel = r.publicOrderId ?? `#${r.id}`;
+          return (
+            <Card key={r.id}>
+              <CardContent className="p-4 pr-5 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => { navigator.clipboard.writeText(orderLabel); toast.success("Order ID copied"); }}
+                      className="inline-flex items-center gap-1 font-mono text-xs text-foreground/85 hover:text-primary break-all text-left"
+                    >
+                      <span>{orderLabel}</span>
+                      <Copy className="w-3 h-3 shrink-0 opacity-70" />
+                    </button>
+                    <p className="font-semibold text-sm text-foreground mt-0.5 truncate">{r.merchantName ?? `Merchant #${r.merchantId}`}</p>
+                  </div>
+                  <StatusBadge status={r.status === "PAID" ? "success" : r.status === "FAILED" || r.status === "EXPIRED" ? "failed" : "pending"} />
                 </div>
-                <StatusBadge status={r.status === "PAID" ? "success" : r.status === "FAILED" || r.status === "EXPIRED" ? "failed" : "pending"} />
-              </div>
-              <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-                <div>
-                  <p className="text-[10px] uppercase text-muted-foreground font-medium">Amount</p>
-                  <p className="font-mono font-semibold text-emerald-400">₹{Number(r.amount).toLocaleString()}</p>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 pt-2 border-t border-border/40 text-sm">
+                  <div>
+                    <p className="text-[10px] uppercase text-foreground/65 font-medium">Amount</p>
+                    <p className="font-mono font-bold text-emerald-400">₹{Number(r.amount).toLocaleString("en-IN")}</p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] uppercase text-foreground/65 font-medium">UTR</p>
+                    {r.utr ? (
+                      <button
+                        type="button"
+                        onClick={() => { navigator.clipboard.writeText(r.utr!); toast.success("UTR copied"); }}
+                        className="inline-flex items-center gap-1 font-mono text-xs text-foreground/95 hover:text-primary max-w-full"
+                      >
+                        <span className="truncate">{r.utr}</span>
+                        <Copy className="w-3 h-3 shrink-0 opacity-70" />
+                      </button>
+                    ) : (
+                      <p className="font-mono text-xs text-foreground/75">—</p>
+                    )}
+                  </div>
+                  <div>
+                    <p className="text-[10px] uppercase text-foreground/65 font-medium">Paid At</p>
+                    <p className="text-xs text-foreground/85">{r.paidAt ? format(new Date(r.paidAt), "dd MMM, hh:mm a") : "—"}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] uppercase text-foreground/65 font-medium">Created</p>
+                    <p className="text-xs text-foreground/85">{format(new Date(r.createdAt), "dd MMM, hh:mm a")}</p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-[10px] uppercase text-muted-foreground font-medium">UTR</p>
-                  <p className="font-mono text-xs">{r.utr ?? "—"}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] uppercase text-muted-foreground font-medium">Paid At</p>
-                  <p className="text-xs text-muted-foreground">{r.paidAt ? format(new Date(r.paidAt), "MMM d, HH:mm") : "—"}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] uppercase text-muted-foreground font-medium">Created</p>
-                  <p className="text-xs text-muted-foreground">{format(new Date(r.createdAt), "MMM d, HH:mm")}</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+              </CardContent>
+            </Card>
+          );
+        })}
         {data && data.total > 20 && (
           <div className="flex items-center justify-between text-sm">
             <span className="text-muted-foreground">{data.total} total</span>
@@ -315,23 +336,23 @@ function AdminPayinOrdersPanel() {
                   ))
                 ) : !rows.length ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="text-center text-muted-foreground py-12">
+                    <TableCell colSpan={7} className="text-center text-foreground/75 py-12">
                       No UPI deposit orders found
                     </TableCell>
                   </TableRow>
                 ) : rows.map(r => (
                   <TableRow key={r.id}>
-                    <TableCell className="font-mono text-xs text-muted-foreground">{r.publicOrderId ?? `#${r.id}`}</TableCell>
-                    <TableCell className="font-medium">{r.merchantName ?? `Merchant #${r.merchantId}`}</TableCell>
-                    <TableCell className="font-mono font-semibold text-emerald-400">
-                      ₹{Number(r.amount).toLocaleString()}
+                    <TableCell className="font-mono text-xs text-foreground/85 whitespace-nowrap">{r.publicOrderId ?? `#${r.id}`}</TableCell>
+                    <TableCell className="font-medium text-foreground">{r.merchantName ?? `Merchant #${r.merchantId}`}</TableCell>
+                    <TableCell className="font-mono font-semibold text-emerald-400 whitespace-nowrap">
+                      ₹{Number(r.amount).toLocaleString("en-IN")}
                     </TableCell>
-                    <TableCell className="font-mono text-xs">{r.utr ?? "—"}</TableCell>
+                    <TableCell className="font-mono text-xs text-foreground/95 whitespace-nowrap">{r.utr ?? "—"}</TableCell>
                     <TableCell><StatusBadge status={r.status === "PAID" ? "success" : r.status === "FAILED" || r.status === "EXPIRED" ? "failed" : "pending"} /></TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
+                    <TableCell className="text-xs text-foreground/80 whitespace-nowrap">
                       {r.paidAt ? format(new Date(r.paidAt), "MMM d, yyyy HH:mm") : "—"}
                     </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
+                    <TableCell className="text-xs text-foreground/80 whitespace-nowrap">
                       {format(new Date(r.createdAt), "MMM d, yyyy HH:mm")}
                     </TableCell>
                   </TableRow>
@@ -964,7 +985,7 @@ export default function AdminDeposits() {
               />
             </div>
             <Input
-              className="w-[160px]"
+              className="w-full sm:w-[160px]"
               placeholder="Merchant ID"
               value={merchantId}
               onChange={e => { setMerchantId(e.target.value); setPage(1); }}
@@ -976,7 +997,7 @@ export default function AdminDeposits() {
                 setStatus(v); setPage(1);
               }}
             >
-              <SelectTrigger className="w-[150px]"><SelectValue placeholder="Status" /></SelectTrigger>
+              <SelectTrigger className="w-full sm:w-[150px]"><SelectValue placeholder="Status" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Status</SelectItem>
                 <SelectItem value="pending">Pending</SelectItem>
@@ -985,7 +1006,7 @@ export default function AdminDeposits() {
               </SelectContent>
             </Select>
             <Select value={env} onValueChange={setEnv}>
-              <SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="w-full sm:w-[150px]"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="production">Production</SelectItem>
                 <SelectItem value="demo">Demo / Test</SelectItem>
@@ -995,7 +1016,81 @@ export default function AdminDeposits() {
           </div>
         </CardHeader>
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
+          {/* Mobile zero-horizontal-scroll cards (< md) */}
+          <div className="md:hidden divide-y divide-border/50">
+            {isLoading ? (
+              <div className="p-3 space-y-3">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className="rounded-lg border border-border/50 p-3 space-y-2">
+                    <div className="h-4 w-2/3 bg-muted/50 rounded animate-pulse" />
+                    <div className="h-3 w-1/2 bg-muted/50 rounded animate-pulse" />
+                  </div>
+                ))}
+              </div>
+            ) : !data?.data?.length ? (
+              <div className="text-center text-foreground/75 py-12 px-4 text-sm">
+                {anyFilterActive ? (
+                  <div className="space-y-2">
+                    <p>No deposits match the current filters</p>
+                    <Button variant="ghost" size="sm" onClick={clearSmartFilter} className="text-violet-400 hover:text-violet-300">
+                      Clear smart filter
+                    </Button>
+                  </div>
+                ) : "No deposit transactions found"}
+              </div>
+            ) : data.data.map(t => (
+              <div key={t.id} className="p-4 pr-5 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-mono text-xs font-semibold text-foreground/80">#{t.id}</span>
+                      <span className="text-sm font-semibold text-foreground truncate">
+                        {t.merchantName ?? `Merchant #${t.merchantId}`}
+                      </span>
+                    </div>
+                    <p className="text-xs text-foreground/75 mt-0.5">
+                      {format(new Date(t.createdAt), "dd MMM yyyy, hh:mm a")}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0 space-y-1">
+                    <p className="font-mono text-base font-bold text-emerald-400">
+                      ₹{Number(t.amount).toLocaleString("en-IN")}
+                    </p>
+                    <StatusBadge status={t.status} />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-1.5 pt-2 border-t border-border/40 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-foreground/65 shrink-0">UTR</span>
+                    <button
+                      type="button"
+                      onClick={() => { navigator.clipboard.writeText(t.utr); toast.success("UTR copied"); }}
+                      className="inline-flex items-center gap-1 font-mono text-foreground/95 hover:text-primary break-all text-right"
+                    >
+                      <span>{t.utr}</span>
+                      <Copy className="w-3 h-3 shrink-0 opacity-70" />
+                    </button>
+                  </div>
+                  {t.referenceId && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-foreground/65 shrink-0">Reference</span>
+                      <button
+                        type="button"
+                        onClick={() => { navigator.clipboard.writeText(t.referenceId!); toast.success("Reference copied"); }}
+                        className="inline-flex items-center gap-1 font-mono text-foreground/85 hover:text-primary break-all text-right"
+                      >
+                        <span>{t.referenceId}</span>
+                        <Copy className="w-3 h-3 shrink-0 opacity-70" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop table (>= md) */}
+          <div className="hidden md:block overflow-x-auto">
             <Table>
             <TableHeader>
               <TableRow>
@@ -1019,7 +1114,7 @@ export default function AdminDeposits() {
                 ))
               ) : !data?.data?.length ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center text-muted-foreground py-12">
+                  <TableCell colSpan={7} className="text-center text-foreground/75 py-12">
                     {anyFilterActive ? (
                       <div className="space-y-2">
                         <p>No deposits match the current filters</p>
@@ -1032,15 +1127,15 @@ export default function AdminDeposits() {
                 </TableRow>
               ) : data.data.map(t => (
                 <TableRow key={t.id}>
-                  <TableCell className="font-mono text-xs text-muted-foreground">#{t.id}</TableCell>
-                  <TableCell className="font-medium">{t.merchantName ?? `Merchant #${t.merchantId}`}</TableCell>
-                  <TableCell className="font-mono font-semibold text-emerald-400">
-                    ₹{Number(t.amount).toLocaleString()}
+                  <TableCell className="font-mono text-xs text-foreground/85 whitespace-nowrap">#{t.id}</TableCell>
+                  <TableCell className="font-medium text-foreground">{t.merchantName ?? `Merchant #${t.merchantId}`}</TableCell>
+                  <TableCell className="font-mono font-semibold text-emerald-400 whitespace-nowrap">
+                    ₹{Number(t.amount).toLocaleString("en-IN")}
                   </TableCell>
-                  <TableCell className="font-mono text-xs">{t.utr}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{t.referenceId ?? "—"}</TableCell>
+                  <TableCell className="font-mono text-xs text-foreground/95 whitespace-nowrap">{t.utr}</TableCell>
+                  <TableCell className="font-mono text-xs text-foreground/85 whitespace-nowrap">{t.referenceId ?? "—"}</TableCell>
                   <TableCell><StatusBadge status={t.status} /></TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
+                  <TableCell className="text-xs text-foreground/80 whitespace-nowrap">
                     {format(new Date(t.createdAt), "MMM d, yyyy HH:mm")}
                   </TableCell>
                 </TableRow>
