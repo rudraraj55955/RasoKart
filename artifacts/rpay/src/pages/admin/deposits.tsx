@@ -211,37 +211,58 @@ function AdminPayinOrdersPanel() {
           ))
         ) : !rows.length ? (
           <div className="text-center text-muted-foreground py-10 text-sm">No UPI deposit orders found</div>
-        ) : rows.map(r => (
-          <Card key={r.id}>
-            <CardContent className="p-4 space-y-2">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-mono text-xs text-muted-foreground">{r.publicOrderId ?? `#${r.id}`}</p>
-                  <p className="font-semibold text-sm mt-0.5">{r.merchantName ?? `Merchant #${r.merchantId}`}</p>
+        ) : rows.map(r => {
+          const orderLabel = r.publicOrderId ?? `#${r.id}`;
+          return (
+            <Card key={r.id}>
+              <CardContent className="p-4 pr-5 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => { navigator.clipboard.writeText(orderLabel); toast.success("Order ID copied"); }}
+                      className="inline-flex items-center gap-1 font-mono text-xs text-foreground/85 hover:text-primary break-all text-left"
+                    >
+                      <span>{orderLabel}</span>
+                      <Copy className="w-3 h-3 shrink-0 opacity-70" />
+                    </button>
+                    <p className="font-semibold text-sm text-foreground mt-0.5 truncate">{r.merchantName ?? `Merchant #${r.merchantId}`}</p>
+                  </div>
+                  <StatusBadge status={r.status === "PAID" ? "success" : r.status === "FAILED" || r.status === "EXPIRED" ? "failed" : "pending"} />
                 </div>
-                <StatusBadge status={r.status === "PAID" ? "success" : r.status === "FAILED" || r.status === "EXPIRED" ? "failed" : "pending"} />
-              </div>
-              <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-                <div>
-                  <p className="text-[10px] uppercase text-muted-foreground font-medium">Amount</p>
-                  <p className="font-mono font-semibold text-emerald-400">₹{Number(r.amount).toLocaleString()}</p>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 pt-2 border-t border-border/40 text-sm">
+                  <div>
+                    <p className="text-[10px] uppercase text-foreground/65 font-medium">Amount</p>
+                    <p className="font-mono font-bold text-emerald-400">₹{Number(r.amount).toLocaleString("en-IN")}</p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] uppercase text-foreground/65 font-medium">UTR</p>
+                    {r.utr ? (
+                      <button
+                        type="button"
+                        onClick={() => { navigator.clipboard.writeText(r.utr!); toast.success("UTR copied"); }}
+                        className="inline-flex items-center gap-1 font-mono text-xs text-foreground/95 hover:text-primary max-w-full"
+                      >
+                        <span className="truncate">{r.utr}</span>
+                        <Copy className="w-3 h-3 shrink-0 opacity-70" />
+                      </button>
+                    ) : (
+                      <p className="font-mono text-xs text-foreground/75">—</p>
+                    )}
+                  </div>
+                  <div>
+                    <p className="text-[10px] uppercase text-foreground/65 font-medium">Paid At</p>
+                    <p className="text-xs text-foreground/85">{r.paidAt ? format(new Date(r.paidAt), "dd MMM, hh:mm a") : "—"}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] uppercase text-foreground/65 font-medium">Created</p>
+                    <p className="text-xs text-foreground/85">{format(new Date(r.createdAt), "dd MMM, hh:mm a")}</p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-[10px] uppercase text-muted-foreground font-medium">UTR</p>
-                  <p className="font-mono text-xs">{r.utr ?? "—"}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] uppercase text-muted-foreground font-medium">Paid At</p>
-                  <p className="text-xs text-muted-foreground">{r.paidAt ? format(new Date(r.paidAt), "MMM d, HH:mm") : "—"}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] uppercase text-muted-foreground font-medium">Created</p>
-                  <p className="text-xs text-muted-foreground">{format(new Date(r.createdAt), "MMM d, HH:mm")}</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+              </CardContent>
+            </Card>
+          );
+        })}
         {data && data.total > 20 && (
           <div className="flex items-center justify-between text-sm">
             <span className="text-muted-foreground">{data.total} total</span>
@@ -291,75 +312,7 @@ function AdminPayinOrdersPanel() {
           </div>
         </CardHeader>
         <CardContent className="p-0">
-          {/* Mobile zero-horizontal-scroll cards (< md) */}
-          <div className="md:hidden divide-y divide-border/50">
-            {isLoading ? (
-              <div className="p-3 space-y-3">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="rounded-lg border border-border/50 p-3 space-y-2">
-                    <div className="h-4 w-2/3 bg-muted/50 rounded animate-pulse" />
-                    <div className="h-3 w-1/2 bg-muted/50 rounded animate-pulse" />
-                  </div>
-                ))}
-              </div>
-            ) : !rows.length ? (
-              <div className="text-center text-foreground/75 py-12 px-4 text-sm">
-                No UPI deposit orders found
-              </div>
-            ) : rows.map(r => {
-              const badgeStatus = r.status === "PAID" ? "success" : r.status === "FAILED" || r.status === "EXPIRED" ? "failed" : "pending";
-              const orderLabel = r.publicOrderId ?? `#${r.id}`;
-              return (
-                <div key={r.id} className="p-4 pr-5 space-y-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-foreground truncate">
-                        {r.merchantName ?? `Merchant #${r.merchantId}`}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => { navigator.clipboard.writeText(orderLabel); toast.success("Order ID copied"); }}
-                        className="inline-flex items-center gap-1 font-mono text-xs text-foreground/85 hover:text-primary mt-0.5 break-all text-left"
-                      >
-                        <span>{orderLabel}</span>
-                        <Copy className="w-3 h-3 shrink-0 opacity-70" />
-                      </button>
-                    </div>
-                    <div className="text-right shrink-0 space-y-1">
-                      <p className="font-mono text-base font-bold text-emerald-400">
-                        ₹{Number(r.amount).toLocaleString("en-IN")}
-                      </p>
-                      <StatusBadge status={badgeStatus} />
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-1 gap-1 pt-2 border-t border-border/40 text-xs">
-                    {r.utr && (
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-foreground/65">UTR</span>
-                        <button
-                          type="button"
-                          onClick={() => { navigator.clipboard.writeText(r.utr!); toast.success("UTR copied"); }}
-                          className="inline-flex items-center gap-1 font-mono text-foreground/95 hover:text-primary truncate"
-                        >
-                          <span className="truncate">{r.utr}</span>
-                          <Copy className="w-3 h-3 shrink-0 opacity-70" />
-                        </button>
-                      </div>
-                    )}
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-foreground/65">{r.paidAt ? "Paid At" : "Created"}</span>
-                      <span className="text-foreground/90 font-medium">
-                        {format(new Date(r.paidAt ?? r.createdAt), "dd MMM yyyy, hh:mm a")}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Desktop table (>= md) */}
-          <div className="hidden md:block overflow-x-auto">
+          <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
