@@ -19,7 +19,7 @@
 
 import bcrypt from "bcryptjs";
 import { inArray } from "drizzle-orm";
-import { db, usersTable } from "@workspace/db";
+import { db, usersTable, demoAccountRemovalsTable } from "@workspace/db";
 import { DEMO_CREDENTIALS } from "@workspace/demo-credentials";
 import { assertApiReachable } from "./lib/probe.js";
 
@@ -28,7 +28,39 @@ async function run() {
 
   await assertApiReachable("demo credential verification");
 
-  const emails = DEMO_CREDENTIALS.map((c) => c.email);
+  const envExcluded = new Set(
+    (process.env.SEED_EXCLUDE_DEMO_EMAILS ?? "")
+      .split(",")
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean),
+  );
+
+  let dbExcluded = new Set<string>();
+  try {
+    const dbExcludedRows = await db
+      .select({ email: demoAccountRemovalsTable.email })
+      .from(demoAccountRemovalsTable);
+    dbExcluded = new Set(dbExcludedRows.map((r) => r.email.toLowerCase()));
+  } catch {
+    // Table may not exist on legacy DBs before migrations run
+  }
+
+  const activeCredentials = DEMO_CREDENTIALS.filter((c) => {
+    const lower = c.email.toLowerCase();
+    if (envExcluded.has(lower) || dbExcluded.has(lower)) {
+      const source = dbExcluded.has(lower) ? "demo_account_removals" : "SEED_EXCLUDE_DEMO_EMAILS";
+      console.log(`⊘ SKIP | ${c.email} | intentionally excluded via ${source}`);
+      return false;
+    }
+    return true;
+  });
+
+  if (activeCredentials.length === 0) {
+    console.log("\n✅ All demo accounts are intentionally excluded — nothing left to verify.");
+    process.exit(0);
+  }
+
+  const emails = activeCredentials.map((c) => c.email);
   const rows = await db
     .select({
       email: usersTable.email,
@@ -43,7 +75,7 @@ async function run() {
   const byEmail = new Map(rows.map((r) => [r.email, r]));
   let allOk = true;
 
-  for (const cred of DEMO_CREDENTIALS) {
+  for (const cred of activeCredentials) {
     const row = byEmail.get(cred.email);
 
     if (!row) {
