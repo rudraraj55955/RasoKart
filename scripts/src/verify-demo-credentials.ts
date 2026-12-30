@@ -46,8 +46,9 @@ async function run() {
   }
 
   const activeCredentials = DEMO_CREDENTIALS.filter((c) => {
-    const lower = c.email.toLowerCase();
-    if (envExcluded.has(lower) || dbExcluded.has(lower)) {
+    const lower = c.email.trim().toLowerCase();
+    // Bootstrap Super Admin is mandatory and must never be skipped by demo exclusions.
+    if (lower !== "admin@rasokart.com" && (envExcluded.has(lower) || dbExcluded.has(lower))) {
       const source = dbExcluded.has(lower) ? "demo_account_removals" : "SEED_EXCLUDE_DEMO_EMAILS";
       console.log(`⊘ SKIP | ${c.email} | intentionally excluded via ${source}`);
       return false;
