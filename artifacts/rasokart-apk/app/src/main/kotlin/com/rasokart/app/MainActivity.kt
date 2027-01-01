@@ -2,7 +2,6 @@ package com.rasokart.app
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.DownloadManager
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
@@ -13,7 +12,6 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.view.View
 import android.view.WindowManager
 import android.webkit.CookieManager
@@ -32,6 +30,7 @@ import android.widget.ProgressBar
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -40,6 +39,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.util.UUID
 
@@ -50,8 +52,41 @@ class MainActivity : AppCompatActivity() {
     private lateinit var swipeRefresh: SwipeRefreshLayout
     private lateinit var progressBar: ProgressBar
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingDocument: File? = null
+    private var documentInProgress = false
+
+    // Only a validated, locally staged document can reach the Android save picker.
+    private val saveDocumentLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val staged = pendingDocument
+            pendingDocument = null
+            val destination = result.data?.data
+            if (staged == null) {
+                documentInProgress = false
+                return@registerForActivityResult
+            }
+            if (result.resultCode != RESULT_OK || destination == null) {
+                staged.delete()
+                documentInProgress = false
+                return@registerForActivityResult
+            }
+            Thread {
+                val saved = runCatching {
+                    contentResolver.openOutputStream(destination, "w")?.use { out ->
+                        staged.inputStream().use { it.copyTo(out) }
+                    } ?: error("Cannot open export destination")
+                }.isSuccess
+                staged.delete()
+                runOnUiThread {
+                    documentInProgress = false
+                    Toast.makeText(this, if (saved) "Document saved." else "Could not save document.", Toast.LENGTH_SHORT).show()
+                }
+            }.start()
+        }
+
 
     // On-demand WebView permission callbacks (Play Store friendly — never blast all permissions on launch)
+    private var locationDisclosureAccepted = false
     private var pendingGeoOrigin: String? = null
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
     private var pendingCameraRequest: PermissionRequest? = null
@@ -123,9 +158,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-    private val notificationPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
@@ -137,7 +169,6 @@ class MainActivity : AppCompatActivity() {
         )
 
         clearCacheOnFirstLaunch()
-        requestNotificationPermissionIfNeeded()
 
         setContentView(R.layout.activity_main)
 
@@ -183,7 +214,8 @@ class MainActivity : AppCompatActivity() {
     private fun isTrustedOrigin(rawUrl: String?): Boolean {
         if (rawUrl.isNullOrBlank()) return false
         val uri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return false
-        return uri.scheme == "https" && uri.host?.lowercase() in TRUSTED_HOSTS
+        return uri.scheme == "https" && uri.host?.lowercase() in TRUSTED_HOSTS &&
+            uri.userInfo == null && (uri.port == -1 || uri.port == 443)
     }
 
     private fun clearCacheOnFirstLaunch() {
@@ -192,15 +224,6 @@ class MainActivity : AppCompatActivity() {
             WebStorage.getInstance().deleteAllData()
             CookieManager.getInstance().removeAllCookies(null)
             prefs.edit().putBoolean(KEY_CACHE_CLEARED, true).apply()
-        }
-    }
-
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
@@ -421,6 +444,13 @@ class MainActivity : AppCompatActivity() {
 
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                if (url != null && DocumentDownloadPolicy.isBlockedTarget(url)) {
+                    view.stopLoading()
+                    currentPageUrl = null
+                    progressBar.visibility = View.GONE
+                    Toast.makeText(this@MainActivity, "This download is not supported. Use Google Play for app updates.", Toast.LENGTH_SHORT).show()
+                    return
+                }
                 currentPageUrl            = url
                 progressBar.visibility    = View.VISIBLE
                 swipeRefresh.isRefreshing = false
@@ -439,12 +469,13 @@ class MainActivity : AppCompatActivity() {
             ): Boolean {
                 val url = request.url.toString()
                 return when {
-                    isTrustedOrigin(url) ||
-                    url == "about:blank" -> false
-                    else -> {
+                    DocumentDownloadPolicy.isBlockedTarget(url) -> true
+                    isTrustedOrigin(url) || url == "about:blank" -> false
+                    DocumentDownloadPolicy.isAllowedExternalNavigation(url) -> {
                         runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
                         true
                     }
+                    else -> true
                 }
             }
         }
@@ -474,17 +505,35 @@ class MainActivity : AppCompatActivity() {
                     callback.invoke(origin, false, false)
                     return
                 }
-                if (hasLocationPermission()) {
+                if (hasLocationPermission() && locationDisclosureAccepted) {
                     callback.invoke(origin, true, false)
                 } else {
-                    pendingGeoOrigin = origin
-                    pendingGeoCallback = callback
-                    locationPermissionLauncher.launch(
-                        arrayOf(
-                            Manifest.permission.ACCESS_COARSE_LOCATION,
-                            Manifest.permission.ACCESS_FINE_LOCATION,
-                        )
-                    )
+                    // A merchant must be told what is collected and why before the OS dialog.
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Location for assisted banking")
+                        .setMessage("RasoKart requests your device location for the selected registration or verification workflow. Approximate or precise coordinates may be sent to RasoKart and the relevant banking/payment provider. You can decline; a location-dependent feature may not work.")
+                        .setPositiveButton("Continue") { _, _ ->
+                            if (!isTrustedOrigin(webView.url) || pendingGeoCallback != null) {
+                                callback.invoke(origin, false, false)
+                            } else {
+                                locationDisclosureAccepted = true
+                                if (hasLocationPermission()) {
+                                    callback.invoke(origin, true, false)
+                                } else {
+                                    pendingGeoOrigin = origin
+                                    pendingGeoCallback = callback
+                                    locationPermissionLauncher.launch(
+                                        arrayOf(
+                                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                        .setNegativeButton("Not now") { _, _ -> callback.invoke(origin, false, false) }
+                        .setOnCancelListener { callback.invoke(origin, false, false) }
+                        .show()
                 }
             }
 
@@ -512,26 +561,83 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-            if (!isTrustedOrigin(url)) {
-                Toast.makeText(this, "Blocked download from untrusted source.", Toast.LENGTH_SHORT).show()
+            val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+            if (!DocumentDownloadPolicy.isTrustedDocumentUrl(url) ||
+                !DocumentDownloadPolicy.accepts(fileName, mimeType.orEmpty())) {
+                Toast.makeText(this, "Only supported documents can be downloaded. App updates are through Google Play.", Toast.LENGTH_SHORT).show()
                 return@setDownloadListener
             }
-            runCatching {
-                val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
-                val req = DownloadManager.Request(Uri.parse(url)).apply {
-                    setMimeType(mimeType)
-                    addRequestHeader("User-Agent", userAgent)
-                    setTitle(fileName)
-                    setDescription("Downloading via RasoKart…")
-                    setNotificationVisibility(
-                        DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-                    )
-                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-                }
-                (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
-                Toast.makeText(this, "Download started: $fileName", Toast.LENGTH_SHORT).show()
+            if (documentInProgress) {
+                Toast.makeText(this, "Please finish saving the previous document first.", Toast.LENGTH_SHORT).show()
+                return@setDownloadListener
             }
+            documentInProgress = true
+            val cookie = CookieManager.getInstance().getCookie(url)
+            Thread {
+                var staged: File? = null
+                val validated = runCatching {
+                    val conn = URL(url).openConnection() as HttpURLConnection
+                    try {
+                        // Never delegate a redirecting response to DownloadManager.
+                        conn.instanceFollowRedirects = false
+                        conn.connectTimeout = 15_000
+                        conn.readTimeout = 30_000
+                        conn.setRequestProperty("User-Agent", userAgent)
+                        if (!cookie.isNullOrBlank()) conn.setRequestProperty("Cookie", cookie)
+                        val status = conn.responseCode
+                        val responseMime = conn.contentType.orEmpty()
+                        val responseName = URLUtil.guessFileName(url, conn.getHeaderField("Content-Disposition"), responseMime)
+                        check(DocumentDownloadPolicy.acceptsResponse(status, responseName, responseMime, mimeType.orEmpty(), conn.contentLengthLong))
+                        val tmp = File.createTempFile("rk-document-", ".part", cacheDir)
+                        staged = tmp
+                        conn.inputStream.use { input ->
+                            tmp.outputStream().use { out ->
+                                val buf = ByteArray(8192)
+                                var total = 0L
+                                while (true) {
+                                    val count = input.read(buf)
+                                    if (count < 0) break
+                                    total += count
+                                    check(total <= DocumentDownloadPolicy.MAX_BYTES)
+                                    out.write(buf, 0, count)
+                                }
+                            }
+                        }
+                        check(DocumentDownloadPolicy.validContent(tmp, responseName, responseMime))
+                        Triple(tmp, responseName, DocumentDownloadPolicy.normalizedMime(responseMime))
+                    } finally {
+                        conn.disconnect()
+                    }
+                }.getOrNull()
+                runOnUiThread {
+                    if (validated == null || isFinishing || isDestroyed) {
+                        staged?.delete()
+                        documentInProgress = false
+                        if (!isFinishing && !isDestroyed) Toast.makeText(this, "Document unavailable or rejected.", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val (tmp, name, mime) = validated
+                        pendingDocument = tmp
+                        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = mime
+                            putExtra(Intent.EXTRA_TITLE, name)
+                        }
+                        runCatching { saveDocumentLauncher.launch(intent) }.onFailure {
+                            pendingDocument = null
+                            tmp.delete()
+                            documentInProgress = false
+                            Toast.makeText(this, "Unable to open document save picker.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }.start()
         }
+    }
+
+    override fun onDestroy() {
+        pendingDocument?.delete()
+        pendingDocument = null
+        super.onDestroy()
     }
 
     private fun setupSwipeRefresh() {

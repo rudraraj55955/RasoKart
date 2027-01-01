@@ -469,6 +469,15 @@ export default function MerchantProfile() {
           </Card>
         </div>
       </div>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm">Privacy &amp; account management</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-4 text-sm">
+          <a className="text-primary underline" href="/privacy-policy">Privacy Policy</a>
+          <a className="text-primary underline" href="/account-deletion">Request account and data deletion</a>
+        </CardContent>
+      </Card>
     </div>
   );
 }

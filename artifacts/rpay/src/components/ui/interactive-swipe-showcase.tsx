@@ -413,7 +413,7 @@ export function InteractiveSwipeShowcase() {
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Printer className="h-3.5 w-3.5 text-cyan-400" />
-                Web + Android APK v2.0 Ready
+                Web and mobile experience
               </span>
             </div>
           </div>
