@@ -52,19 +52,23 @@ class MainActivity : AppCompatActivity() {
     private lateinit var swipeRefresh: SwipeRefreshLayout
     private lateinit var progressBar: ProgressBar
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
-    private var pendingDocument: File? = null
+    private var pendingDocument: StagedDocument? = null
     private var documentInProgress = false
 
     // Only a validated, locally staged document can reach the Android save picker.
     private val saveDocumentLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            val staged = pendingDocument
+            val pending = pendingDocument
             pendingDocument = null
             val destination = result.data?.data
-            if (staged == null) {
+            if (pending == null) {
                 documentInProgress = false
+                if (result.resultCode == RESULT_OK) {
+                    Toast.makeText(this, "The staged document is no longer available. Download it again.", Toast.LENGTH_LONG).show()
+                }
                 return@registerForActivityResult
             }
+            val staged = pending.file
             if (result.resultCode != RESULT_OK || destination == null) {
                 staged.delete()
                 documentInProgress = false
@@ -72,6 +76,7 @@ class MainActivity : AppCompatActivity() {
             }
             Thread {
                 val saved = runCatching {
+                    check(DocumentDownloadPolicy.validContent(staged, pending.name, pending.mime))
                     contentResolver.openOutputStream(destination, "w")?.use { out ->
                         staged.inputStream().use { it.copyTo(out) }
                     } ?: error("Cannot open export destination")
@@ -161,6 +166,15 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        // The result registry dispatches after onCreate. Restore the private staged
+        // file reference first, including when Android recreates the process.
+        pendingDocument = StagedDocument.restore(
+            cacheDir,
+            savedInstanceState?.getString(KEY_PENDING_DOCUMENT_FILE),
+            savedInstanceState?.getString(KEY_PENDING_DOCUMENT_NAME),
+            savedInstanceState?.getString(KEY_PENDING_DOCUMENT_MIME)
+        )
+        documentInProgress = pendingDocument != null
 
         // Banking-grade screen protection: prevent screenshots, screen recording, and Recents thumbnail leaks
         window.setFlags(
@@ -616,7 +630,7 @@ class MainActivity : AppCompatActivity() {
                         if (!isFinishing && !isDestroyed) Toast.makeText(this, "Document unavailable or rejected.", Toast.LENGTH_SHORT).show()
                     } else {
                         val (tmp, name, mime) = validated
-                        pendingDocument = tmp
+                        pendingDocument = StagedDocument(tmp, name, mime)
                         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
                             type = mime
@@ -635,7 +649,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        pendingDocument?.delete()
+        // A configuration change or process recreation must not delete the
+        // document while the external save picker is still active.
+        if (isFinishing) pendingDocument?.file?.delete()
         pendingDocument = null
         super.onDestroy()
     }
@@ -648,9 +664,17 @@ class MainActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         webView.saveState(outState)
+        pendingDocument?.let {
+            outState.putString(KEY_PENDING_DOCUMENT_FILE, it.file.name)
+            outState.putString(KEY_PENDING_DOCUMENT_NAME, it.name)
+            outState.putString(KEY_PENDING_DOCUMENT_MIME, it.mime)
+        }
     }
 
     companion object {
+        private const val KEY_PENDING_DOCUMENT_FILE = "rk.pending.document.file"
+        private const val KEY_PENDING_DOCUMENT_NAME = "rk.pending.document.name"
+        private const val KEY_PENDING_DOCUMENT_MIME = "rk.pending.document.mime"
         private const val APP_URL              = "https://rasokart.com"
         private const val PREFS_NAME           = "rasokart_prefs"
         private const val KEY_CACHE_CLEARED    = "cache_cleared_v4"
