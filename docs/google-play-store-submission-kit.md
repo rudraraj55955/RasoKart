@@ -10,7 +10,7 @@
 ## 1. Draft Store Listing Copy (requires current feature and policy review)
 
 - **App Name (≤30 chars):** `RasoKart Merchant & Banking`
-- **Category:** `Business` (or `Finance` — requires Financial Features Declaration)
+- **Category:** `Business` (or `Finance`, based on actual functionality). Complete the Financial Features Declaration for applicable Play testing and production tracks regardless of category.
 - **Short Description (≤80 chars):**
   `Merchant payment links, UPI QR tracking, payouts, BBPS bills & recharge console.`
 - **Full Description:**
@@ -84,7 +84,7 @@
 
 Because the app requires login for merchant features, provide a dedicated non-privileged **Reviewer Demo Merchant Account** in **Play Console → App Content → App Access**:
 - **Login Screen:** Tap `Merchant Login` (`https://rasokart.com/merchant/login`)
-- **Provide:** A dedicated sandbox/demo merchant email & password with sample read-only dashboard data (never provide Super Admin credentials!).
+- **Provide:** A reusable, non-privileged sandbox/demo merchant account with reviewable synthetic data and instructions for all gated features, including OTP-dependent flows. Use only authorized test access; disable real money movement in the reviewer sandbox. Never provide Super Admin credentials or weaken live authentication.
 
 ---
 
