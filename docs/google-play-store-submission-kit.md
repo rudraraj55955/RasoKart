@@ -1,16 +1,16 @@
 # RasoKart — Google Play Store Submission Kit (`com.rasokart.app`)
 
-**App Version:** `2.1.0` (`versionCode: 4`)
-**Target SDK:** `35` (Android 15) · **Min SDK:** `26` (Android 8.0)
+**Remediation candidate:** `2.2.2` (`versionCode: 7`; confirm unused in Play Console before release)
+**Target SDK:** `36` (Android 16) · **Min SDK:** `26` (Android 8.0)
 **Package ID:** `com.rasokart.app`
 **Publisher Entity:** Nickey Collection Private Limited (CIN: `U47820RJ2025PTC109583`)
 
 ---
 
-## 1. Store Listing Copy (Play-Policy Safe)
+## 1. Draft Store Listing Copy (requires current feature and policy review)
 
 - **App Name (≤30 chars):** `RasoKart Merchant & Banking`
-- **Category:** `Business` (or `Finance` — requires Financial Features Declaration)
+- **Category:** `Business` (or `Finance`, based on actual functionality). Complete the Financial Features Declaration for applicable Play testing and production tracks regardless of category.
 - **Short Description (≤80 chars):**
   `Merchant payment links, UPI QR tracking, payouts, BBPS bills & recharge console.`
 - **Full Description:**
@@ -28,7 +28,7 @@
   SECURITY & COMPLIANCE
   • Encrypted HTTPS-only transport (cleartext traffic disabled).
   • Role-based access controls, OTP verification, and audit logging.
-  • Note: RasoKart is a merchant technology platform. Actual payment collection, banking, and settlement processing are executed by RBI/NPCI-approved partner aggregators and banking partners.
+  • Note: RasoKart is a merchant technology platform. Banking and payment services depend on the applicable provider agreements, merchant eligibility and approval; RasoKart is a technology platform, not an independently authorised payment aggregator.
 
   SUPPORT & LEGAL
   • Website: https://rasokart.com
@@ -52,15 +52,17 @@
 
 ---
 
-## 3. Data Safety Form Answers
+## 3. Data Safety Form — verify actual answers before submission
 
 - **Does your app collect or share required user data types?** `Yes`
 - **Is all user data encrypted in transit?** `Yes` (HTTPS enforced, `usesCleartextTraffic="false"`)
 - **Do you provide a way for users to request that their data is deleted?** `Yes` → `https://rasokart.com/account-deletion`
-- **Data Types Collected (for App Functionality, Account Management, Fraud Prevention & Compliance — NOT sold to third parties):**
+- **Data Types for reconciliation against actual runtime and processor contracts (app functionality, account management, fraud prevention and compliance):**
   - **Personal Info:** Name, Email Address, Phone Number, Business Address, KYC identifiers (PAN/GSTIN where submitted by merchants)
   - **Financial Info:** Payment & settlement transaction history, merchant bank details for payout settlements
-  - **Location (Approximate & Precise):** Collected on-demand only when merchant initiates AEPS/DMT/Payout transactions (mandatory NPCI/partner geo-tagging)
+  - **Location (Approximate & Precise):** Foreground location requested by trusted web workflows, including AEPS/DMT outlet registration and verification; check exact transmission, purpose, optionality and partner sharing.
+  - **Biometrics / identity verification:** External UIDAI RD Service returns a verification payload to trusted app workflows; verify actual collection, sharing, retention, and secure handling.
+  - **Photos and documents:** System picker and camera for user-initiated document workflows; determine actual handling by each KYC/verification provider.
   - **App Activity & Device/Diagnostics:** Login audit logs, IP address, crash/diagnostic logs for security & fraud prevention
 - **Media / Storage Permissions:** `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO` are **NOT declared**. File uploads use Android's native system file picker (`WebChromeClient.FileChooserParams.createIntent()`).
 
@@ -69,12 +71,12 @@
 ## 4. Financial Features Declaration (Play Console)
 
 - **Recommended Play Console Account Type:** **Organization Account** under *Nickey Collection Private Limited* (with D-U-N-S number).
-- **Financial Features Selected:**
+- **Financial Features to reconcile with actual Play Console declaration and currently enabled services:**
   - `Payment processing / Payment facilitator / Merchant gateway tools` (Business/Merchant dashboard)
   - `Money transfer / Bill pay / Utility payments` (via authorized partner APIs)
   - **NOT selected:** Personal loans, BNPL, cryptocurrency trading/custody, or consumer deposit-taking bank.
 - **Compliance Note for Reviewer:**
-  > RasoKart (`com.rasokart.app`) is a B2B merchant software console operated by Nickey Collection Private Limited (CIN: U47820RJ2025PTC109583). All regulated payment collections, AEPS, DMT, BBPS, and payout settlements are processed strictly through licensed RBI/NPCI-authorized partner aggregators.
+  > RasoKart (`com.rasokart.app`) is a B2B merchant software console operated by Nickey Collection Private Limited (CIN: U47820RJ2025PTC109583). Confirm the legal entity, enabled features, provider permissions and merchant contracts against documentary evidence before making this declaration. RasoKart is not represented as an RBI-authorised Payment Aggregator.
 
 ---
 
@@ -82,7 +84,7 @@
 
 Because the app requires login for merchant features, provide a dedicated non-privileged **Reviewer Demo Merchant Account** in **Play Console → App Content → App Access**:
 - **Login Screen:** Tap `Merchant Login` (`https://rasokart.com/merchant/login`)
-- **Provide:** A dedicated sandbox/demo merchant email & password with sample read-only dashboard data (never provide Super Admin credentials!).
+- **Provide:** A reusable, non-privileged sandbox/demo merchant account with reviewable synthetic data and instructions for all gated features, including OTP-dependent flows. Use only authorized test access; disable real money movement in the reviewer sandbox. Never provide Super Admin credentials or weaken live authentication.
 
 ---
 
@@ -90,14 +92,8 @@ Because the app requires login for merchant features, provide a dedicated non-pr
 
 > **CRITICAL:** Never commit `.jks` files or passwords to Git. Keep a secure offline backup of `rasokart-upload.jks` — Google Play requires the same upload key for future updates.
 
-### Step A — Generate Upload Keystore (run once on your Mac)
-```bash
-keytool -genkeypair -v \
-  -keystore ~/Desktop/rasokart-upload.jks \
-  -alias rasokart-upload \
-  -keyalg RSA -keysize 2048 -validity 10000 \
-  -dname "CN=Nickey Collection Private Limited, OU=Engineering, O=Nickey Collection Private Limited, L=Jaipur, ST=Rajasthan, C=IN"
-```
+### Step A — Reuse the registered Play upload key
+For the existing package, do not create or replace the upload key. Verify the current registered upload certificate in Play Console App integrity. If the existing key cannot be recovered, follow the official upload key reset process only with account owner authorization.
 
 ### Step B — Build Signed `.aab` Locally OR Automatically via GitHub Actions
 **Option 1 — GitHub Actions (Recommended):**
@@ -107,7 +103,7 @@ Add these 4 repository secrets under `Settings → Secrets and variables → Act
 3. `ANDROID_KEY_ALIAS` → `rasokart-upload`
 4. `ANDROID_KEY_PASSWORD` → your key password
 
-Then run workflow **`Build RasoKart Android APK & Play Store AAB`** → download **`rasokart-android-v2.1.0-playstore-aab`** → upload `.aab` directly to **Google Play Console → Production / Closed Testing**!
+Then run workflow **`Build RasoKart Android APK & Play Store AAB`** → download **`rasokart-android-v2.1.0-playstore-aab (legacy CI artifact name; verify actual version inside the AAB)`**. Do not upload while the app is suspended. Follow the enforcement/appeal outcome first, then upload to the authorized track only after verifying the signature, version and policy checks.
 
 **Option 2 — Local Signed Build:**
 ```bash

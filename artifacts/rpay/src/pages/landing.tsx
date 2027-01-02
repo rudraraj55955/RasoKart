@@ -48,7 +48,6 @@ import {
   Webhook,
   Key,
   Smartphone,
-  Download,
   Menu,
   Copy,
   Check,
@@ -399,7 +398,7 @@ const landingFaqs = [
   },
   {
     q: "Is RasoKart available on mobile devices?",
-    a: "Yes — RasoKart is fully responsive across desktop, tablet, foldable screens, and mobile, and can be installed directly as a PWA or Android APK.",
+    a: "Yes — RasoKart is fully responsive across desktop, tablet, foldable screens, and mobile, and can be installed as a web app. Native Android availability and updates are managed through Google Play.",
   },
   {
     q: "How can merchants reach support or escalate an issue?",
@@ -1381,16 +1380,10 @@ export default function Landing() {
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-10">
             <InstallAppButton appName="RasoKart" variant="default" className="w-full sm:w-auto min-w-[180px] justify-center" />
-            <a href="/downloads/rasokart.apk" download className="w-full sm:w-auto">
-              <button className="w-full inline-flex items-center justify-center gap-2 rounded-md border border-border/50 bg-card/60 hover:bg-card px-6 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors min-w-[180px]">
-                <Download className="w-4 h-4" />
-                Android APK
-              </button>
-            </a>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-2xl mx-auto">
             {[
-              { icon: Smartphone, label: "Android", desc: "Install via APK or Chrome" },
+              { icon: Smartphone, label: "Android", desc: "Use Chrome or Google Play when available" },
               { icon: Globe, label: "iOS / iPhone", desc: "Add to Home Screen in Safari" },
               { icon: BarChart3, label: "Desktop", desc: "Install from Chrome or Edge" },
             ].map(({ icon: Icon, label, desc }) => (

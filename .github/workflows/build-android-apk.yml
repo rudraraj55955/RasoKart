@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   build-android:
-    name: Build Android APK & Play Store AAB (v2.1.0, API 35)
+    name: Build Android debug test and Play Store AAB (API 36)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -56,11 +56,15 @@ jobs:
             echo "Play Store signing secrets not set — building unsigned release AAB for build verification."
           fi
 
+      - name: Run Android unit tests
+        working-directory: artifacts/rasokart-apk
+        run: gradle testDebugUnitTest --no-daemon --stacktrace
+
       - name: Build Debug APK
         working-directory: artifacts/rasokart-apk
         run: gradle assembleDebug --no-daemon --stacktrace
 
-      - name: Build Play Store Release AAB (API 35 + R8)
+      - name: Build Play Store Release AAB (API 36 + R8)
         working-directory: artifacts/rasokart-apk
         run: gradle bundleRelease --no-daemon --stacktrace
 

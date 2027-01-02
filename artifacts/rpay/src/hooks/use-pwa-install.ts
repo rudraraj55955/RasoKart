@@ -43,8 +43,9 @@ export function usePwaInstall() {
 
   const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
   const isIOS = /iPhone|iPad|iPod/i.test(ua) && !/(Chrome|CriOS|FxiOS)/i.test(ua);
+  const isNativeApp = /RasoKartApp\//i.test(ua);
   const isAndroid = /Android/i.test(ua);
   const isMobile = isAndroid || isIOS || /Mobi|Tablet/i.test(ua);
 
-  return { canPrompt: !!deferredPrompt && !isInstalled, promptInstall, isInstalled, isAndroid, isIOS, isMobile };
+  return { canPrompt: !!deferredPrompt && !isInstalled && !isNativeApp, promptInstall, isInstalled, isNativeApp, isAndroid, isIOS, isMobile };
 }

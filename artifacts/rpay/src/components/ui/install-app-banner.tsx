@@ -12,7 +12,7 @@ interface InstallAppBannerProps {
 }
 
 export function InstallAppBanner({ appName = "RasoKart" }: InstallAppBannerProps) {
-  const { isMobile, isInstalled } = usePwaInstall();
+  const { isMobile, isInstalled, isNativeApp } = usePwaInstall();
   const [dismissed, setDismissed] = useState(
     () => localStorage.getItem(BANNER_DISMISSED_KEY) === "1"
   );
@@ -23,7 +23,7 @@ export function InstallAppBanner({ appName = "RasoKart" }: InstallAppBannerProps
     setDismissed(true);
   }
 
-  if (!isMobile || isInstalled || dismissed) return null;
+  if (isNativeApp || !isMobile || isInstalled || dismissed) return null;
 
   return (
     <>
@@ -52,7 +52,8 @@ export function InstallAppButton({ appName = "RasoKart", variant = "ghost", clas
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const { isInstalled } = usePwaInstall();
+  const { isInstalled, isNativeApp } = usePwaInstall();
+  if (isNativeApp) return null;
 
   return (
     <>

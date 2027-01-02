@@ -19,7 +19,7 @@ import {
   ArrowLeft,
 } from "lucide-react";
 
-const LAST_UPDATED = "22 July 2026";
+const LAST_UPDATED = "1 January 2027";
 const LEGAL_NAME = "NICKEY COLLECTION PRIVATE LIMITED";
 const CIN = "U47820RJ2025PTC109583";
 const GSTIN = "08AALCN0945P1ZT";
@@ -196,6 +196,16 @@ export default function PrivacyPolicy() {
                     <Bullet>Device information, IP address, browser type and version, and operating system</Bullet>
                     <Bullet>Cookies, session tokens and usage logs collected automatically during your use of the Platform</Bullet>
                     <Bullet>API usage logs and webhook delivery records</Bullet>
+                  </ul>
+                </div>
+                <div className="rounded-xl border border-border/50 bg-card/40 p-4">
+                  <p className="text-sm font-semibold text-foreground mb-2">RasoKart Merchant &amp; Banking — Android app</p>
+                  <ul className="space-y-1.5">
+                    <Bullet>The app can request camera access for web-based document capture and verification; you can deny the request or select an existing file through the system picker where supported.</Bullet>
+                    <Bullet>Approximate or precise foreground device location may be requested for assisted banking outlet registration and location-dependent verification and transaction workflows. The relevant coordinates can be sent to RasoKart and the payment or banking service provider for that requested operation.</Bullet>
+                    <Bullet>For supported AEPS and DMT verification, the app can launch an external UIDAI Registered Device service. The returned biometric verification payload and associated transaction or identity information are processed for the requested verification by RasoKart and relevant service providers.</Bullet>
+                    <Bullet>Bluetooth access is used to list paired devices and print receipts to a paired compatible printer. You may decline or manage these permissions in Android settings; functionality that needs the permission may be unavailable.</Bullet>
+                    <Bullet>Supported reports and documents can be saved using the Android file picker to a destination you choose. Native app distribution and updates are managed through Google Play, not through self-installing files from the platform.</Bullet>
                   </ul>
                 </div>
                 <div className="rounded-xl border border-border/50 bg-card/40 p-4">

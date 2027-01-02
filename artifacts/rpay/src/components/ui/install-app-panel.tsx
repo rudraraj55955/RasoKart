@@ -1,11 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Smartphone, Download, CheckCircle2, Globe, X } from "lucide-react";
+import { Smartphone, CheckCircle2, Globe, X } from "lucide-react";
 import { usePwaInstall } from "@/hooks/use-pwa-install";
 import { RasoKartLogo } from "@/components/ui/rasokart-logo";
-
-const APK_URL = "/downloads/rasokart.apk";
 
 interface InstallAppPanelProps {
   open: boolean;
@@ -15,17 +13,8 @@ interface InstallAppPanelProps {
 
 export function InstallAppPanel({ open, onClose, appName = "RasoKart" }: InstallAppPanelProps) {
   const { canPrompt, promptInstall, isInstalled, isIOS } = usePwaInstall();
-  const [apkAvailable, setApkAvailable] = useState<boolean | null>(null);
   const [installing, setInstalling] = useState(false);
   const [installed, setInstalled] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    setApkAvailable(null);
-    fetch(APK_URL, { method: "HEAD" })
-      .then(r => setApkAvailable(r.ok))
-      .catch(() => setApkAvailable(false));
-  }, [open]);
 
   async function handlePwaInstall() {
     setInstalling(true);
@@ -89,26 +78,10 @@ export function InstallAppPanel({ open, onClose, appName = "RasoKart" }: Install
             </div>
           )}
 
-          <div className="rounded-lg border border-border/50 bg-muted/10 p-4 space-y-3">
-            <div className="flex items-center gap-2">
-              <Download className="w-4 h-4 text-primary shrink-0" />
-              <p className="text-sm font-medium">Android App</p>
-            </div>
-            {apkAvailable === null ? (
-              <p className="text-xs text-muted-foreground">Checking availability…</p>
-            ) : apkAvailable ? (
-              <a href={APK_URL} download className="block">
-                <Button variant="outline" className="w-full">
-                  <Download className="w-4 h-4 mr-2" />
-                  Download Android APK
-                </Button>
-              </a>
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                Android app coming soon. You can install the web app now.
-              </p>
-            )}
-          </div>
+          <p className="text-xs text-muted-foreground">
+            Native Android app availability and updates are managed through Google Play.
+            Use RasoKart on the web while the Android app is unavailable.
+          </p>
         </div>
       </DialogContent>
     </Dialog>
